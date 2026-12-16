@@ -43,7 +43,7 @@ export const GAMES = [
   {
     id: 2, day: 1, name: '3 个 6', cat: '运气', engine: 'chance', diff: 1,
     attrs: { luck: 1 }, bonusLabel: '单次摇出概率',
-    rule: '骰𱾉内有 3 枚骰子，一人同时摇出 3 个 6 即为成功。',
+    rule: '骰盅内有 3 枚骰子，一人同时摇出 3 个 6 即为成功。',
     result: '雨哥一摇即中',
     cfg: { mode: 'dice3six', baseP: 0.05, pGain: 0.30, rollPenalty: 1.5 },
   },
@@ -207,7 +207,7 @@ export const GAMES = [
   {
     id: 26, day: 3, name: '猜点数', cat: '运气', engine: 'chance', diff: 2,
     attrs: { luck: 1 }, bonusLabel: '猜中概率',
-    rule: '每个骰𱾉有 3 个骰子，组内两人连续猜对各自骰子点数总和即可通关。',
+    rule: '每个骰盅有 3 个骰子，组内两人连续猜对各自骰子点数总和即可通关。',
     note: '网页版：猜大小（大 11-18 / 小 3-10）',
     cfg: { mode: 'diceSum', rounds: 2, baseP: 0.5, pGain: 0.32 },
   },

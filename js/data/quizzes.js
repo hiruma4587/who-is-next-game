@@ -91,7 +91,7 @@ export const QUIZ_SETS = {
           <circle cx="68" cy="44" r="17" fill="#fde68a" stroke="#1f2937" stroke-width="4"/>
           <path d="M38 46 Q 44 30 58 38" fill="none" stroke="#1f2937" stroke-width="5" stroke-linecap="round"/>
           <path d="M98 46 Q 92 30 78 38" fill="none" stroke="#1f2937" stroke-width="5" stroke-linecap="round"/>
-          <path d="M50 30 L46 42 M86 30 L90 42" fill="none" stroke="#1f2937" stroke-width="5" stroke-linecap="round"/>
+          <path d="M50 30 L46 42 M86 30 L90 42" stroke="#1f2937" stroke-width="5" stroke-linecap="round"/>
           <line x1="68" y1="61" x2="68" y2="100" stroke="#1f2937" stroke-width="5" stroke-linecap="round"/>
           <line x1="68" y1="100" x2="50" y2="128" stroke="#1f2937" stroke-width="5" stroke-linecap="round"/>
           <line x1="68" y1="100" x2="86" y2="128" stroke="#1f2937" stroke-width="5" stroke-linecap="round"/>
