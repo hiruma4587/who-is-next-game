@@ -1,0 +1,14 @@
+{
+  "name": "who-is-next-game",
+  "version": "1.0.0",
+  "description": "《下一个是谁》同款网页闯关游戏：2v2v2 分组 · 每天 3 小时限时竞速 · 第二季 35 关按综艺原顺序重现 · 六位 UP 主人设属性加成",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node --test tests/"
+  },
+  "keywords": ["下一个是谁", "bilibili", "web-game", "variety-show", "vanilla-js"],
+  "license": "MIT"
+}
