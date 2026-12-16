@@ -6,7 +6,7 @@
 - 35 关 + 加赛全部可玩：11 类小游戏引擎（判定条、节奏连击、疯狂连打、摇骰子、抽牌、十连猜、猜大小、答题、转盘、默数 10 秒、找东西、连连看、拔河、加赛秒杀版……全部用 DOM / SVG 手写）
 - 实时竞速时钟：你操作的同时，AI 队伍按各自的属性在赛道上推进、失败、放弃、通关
 - 本地战绩记录（localStorage）、WebAudio 合成音效（可静音）
-- 已配置 GitHub Pages 自动部署工作流
+- 纯静态站点，可直接托管到 GitHub Pages（见下方部署步骤）
 
 > 非官方同人作品，仅供学习交流；赛制与关卡顺序参考综艺节目，与原节目制作方无关。
 
@@ -26,9 +26,13 @@ Windows 上没有全局 Node 时，也可以用任意静态服务器（如 `pyth
 
 ## 部署到 GitHub Pages
 
-1. 把本仓库推送到 GitHub（默认分支 `main`）。
-2. 打开仓库 **Settings → Pages**，将 **Build and deployment → Source** 设为 **GitHub Actions**。
-3. 推送后 `.github/workflows/deploy-pages.yml` 会自动上传并部署，稍等片刻即可访问 `https://<你的用户名>.github.io/who-is-next-game/`。
+仓库代码托管在 [hiruma4587/who-is-next-game](https://github.com/hiruma4587/who-is-next-game)（默认分支 `main`），纯静态、无需构建：
+
+1. 打开仓库 **Settings → Pages**。
+2. **Build and deployment → Source** 选 **Deploy from a branch**，Branch 选 `main`、目录选 `/ (root)`，点击 **Save**。
+3. 稍等片刻即可访问 `https://hiruma4587.github.io/who-is-next-game/`。
+
+也可以改用 GitHub Actions 部署：把 **Source** 设为 **GitHub Actions**，并在仓库中添加工作流（本地副本已附带 `.github/workflows/deploy-pages.yml`，推送需要带 `workflow` 权限的账号或令牌），之后每次推送 `main` 自动发布。
 
 ## 赛制（与综艺一致）
 
