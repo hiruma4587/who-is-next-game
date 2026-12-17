@@ -1,10 +1,11 @@
 // 赛季 / 单日竞速引擎（纯逻辑，不依赖 DOM，可在 Node 中直接测试）
-// 赛制：6 人 3 队，每天限时 3 小时(180 分钟)按顺序竞速闯关；每组每天 1 次「放弃」（罚时 30 分钟）；
-// 当天进度最后一名接受「半头染发」；四天结束后通关数最多的队伍就是「通关王（素材王）」。
+// 赛制：6 人 3 队，玩家只操作其中 1 名角色（同队另一人是队友）；每天限时 3 小时(180 分钟)按顺序竞速闯关；
+// 单人关由玩家亲手完成（按操控角色的属性加成），双人关由队友按自身属性/特长模拟成功率；
+// 每组每天 1 次「放弃」（罚时 30 分钟）；当天进度最后一名接受「半头染发」；四天结束后通关数最多的队伍就是「通关王（素材王）」。
 
 import { DAYS, gamesForDay, primaryAttr } from '../data/games.js';
-import { TEAMS, DYE_COLORS, ATTR_MAP } from '../data/characters.js';
-import { gameStat, teamStat, applyGrowth, clamp } from './stats.js';
+import { TEAMS, CHARACTERS, DYE_COLORS, ATTR_MAP } from '../data/characters.js';
+import { gameStat, gameStatForChar, teamStat, applyGrowth, clamp } from './stats.js';
 
 export const DAY_LIMIT = 180; // 每天 3 小时 = 180 游戏分钟
 export const GIVE_UP_COST = 30; // 放弃罚时
@@ -22,16 +23,29 @@ export function mulberry32(seed) {
   };
 }
 
+// 双人关队友后手成功率：由队友在本关的生效属性（与难度）决定
+export function duoSuccessChance(value, diff = 1) {
+  const v = clamp((value - 50) / 50, -1.2, 1.2);
+  return clamp(0.42 + 0.55 * v - 0.05 * (diff - 1), 0.12, 0.94);
+}
+
 const teamLabel = (t) => (t.isPlayer ? '你' : t.def.name);
 
 export class Season {
-  constructor({ playerTeamId = 'T2', rng = Math.random } = {}) {
-    this.playerTeamId = playerTeamId;
+  constructor({ playerCharId = null, playerTeamId = null, rng = Math.random } = {}) {
+    const teamDef =
+      (playerTeamId && TEAMS.find((t) => t.id === playerTeamId)) ||
+      (playerCharId && TEAMS.find((t) => t.members.includes(playerCharId))) ||
+      TEAMS[0];
+    const charId = playerCharId && CHARACTERS[playerCharId] ? playerCharId : teamDef.members[0];
+    this.playerCharId = charId;
+    this.teammateId = teamDef.members.find((m) => m !== charId) || null;
+    this.playerTeamId = teamDef.id;
     this.rng = rng;
     this.teams = TEAMS.map((def) => ({
       id: def.id,
       def,
-      isPlayer: def.id === playerTeamId,
+      isPlayer: def.id === this.playerTeamId,
       growth: {},
       punishedPrev: false,
       seasonCleared: 0,
@@ -106,7 +120,7 @@ export class DayRace {
   }
 
   _makeRuntime(st) {
-    return {
+    const rt = {
       id: st.id,
       def: st.def,
       isPlayer: st.isPlayer,
@@ -130,6 +144,11 @@ export class DayRace {
       aiRetries: 0,
       aiStuckAt: null,
     };
+    if (st.isPlayer) {
+      rt.playerCharId = this.season.playerCharId;
+      rt.teammateId = this.season.teammateId;
+    }
+    return rt;
   }
 
   // ───────────── 事件 ─────────────
@@ -405,21 +424,44 @@ export class DayRace {
     return this.currentGame(this.player);
   }
 
-  // 每天首次尝试前调用：三木「在场的神」15% 直接通关
+  // 每天首次尝试前调用：操控的是三木时触发「在场的神」15% 直接通关
   rollPresent() {
     const t = this.player;
     if (t.presentUsedToday) return false;
     t.presentUsedToday = true;
-    if (!t.def.members.includes('sanmu')) return false;
+    if (t.playerCharId !== 'sanmu') return false;
     return this.rng() < 0.15;
   }
 
+  // 指定角色在某关的成功率（双人关队友后手、加赛队友那一投用）
+  charChanceFor(team, charId, game) {
+    const stat = gameStatForChar(team, charId, game);
+    return { chance: duoSuccessChance(stat.value, game.diff), stat, charId };
+  }
+
+  // 当前关若是双人关：返回队友后手信息 { mateId, chance, stat, game }
+  duoInfo(team = this.player) {
+    const game = this.currentGame(team);
+    if (!game || !game.duo) return null;
+    const mateId = team.teammateId;
+    if (!mateId) return null;
+    return { ...this.charChanceFor(team, mateId, game), mateId, game };
+  }
+
+  // 加赛「秒杀版扔水瓶」里队友那一投的成功率
+  teammateChanceFor(game) {
+    const t = this.player;
+    if (!t.teammateId) return duoSuccessChance(50, game.diff);
+    return this.charChanceFor(t, t.teammateId, game).chance;
+  }
+
+  // 玩家亲手通过当前关：只成长操控的角色
   playerClearCurrent() {
     const t = this.player;
     const game = this.currentGame(t);
     if (!game || game.special === 'tug' || this._finalized) return null;
     t.clearedIds.push(game.id);
-    const attr = applyGrowth(t, game, 1);
+    const attr = applyGrowth(t, game, 1, t.playerCharId);
     t.idx++;
     t.failStreak = 0;
     this.emit('clear', `🎉 你通过了第 ${game.id} 关「${game.name}」，${ATTR_MAP[attr].name} +1`, {
@@ -432,24 +474,66 @@ export class DayRace {
     return { game, growthAttr: attr };
   }
 
-  playerFailCurrent(penalty) {
+  // 双人关「队友后手」也成功后过关：你与队友各成长主属性 +1
+  playerDuoClearCurrent() {
+    const t = this.player;
+    const game = this.currentGame(t);
+    if (!game || game.special === 'tug' || this._finalized) return null;
+    const mateId = t.teammateId;
+    const attr = primaryAttr(game);
+    t.clearedIds.push(game.id);
+    applyGrowth(t, game, 1, t.playerCharId);
+    if (mateId) applyGrowth(t, game, 1, mateId);
+    t.idx++;
+    t.failStreak = 0;
+    const mate = CHARACTERS[mateId];
+    this.emit(
+      'clear',
+      `🤝 双人关「${game.name}」：你与队友 ${mate ? mate.name : '队友'} 都过关了，${ATTR_MAP[attr].name} 各 +1`,
+      { teamId: t.id, gameId: game.id, byPlayer: true, duo: true, mateId, growthAttr: attr }
+    );
+    this._afterPlayerAdvance();
+    return { game, growthAttr: attr, playerGrowthAttr: attr, mateId };
+  }
+
+  // 双人关：你亲手通过自己的部分后，掷骰判定队友后手是否成功（失败罚时规则与亲手操作一致）
+  playerDuoAttempt(penalty) {
+    const t = this.player;
+    const game = this.currentGame(t);
+    if (!game || this._finalized) return null;
+    const info = this.duoInfo(t);
+    if (!info) return null;
+    const success = this.rng() < info.chance;
+    if (!success) {
+      const fail = this.playerFailCurrent(penalty, { duo: true });
+      return { success: false, game, chance: info.chance, mateId: info.mateId, stat: info.stat, fail };
+    }
+    const cleared = this.playerDuoClearCurrent();
+    return { success: true, game, chance: info.chance, mateId: info.mateId, stat: info.stat, cleared };
+  }
+
+  playerFailCurrent(penalty, opts = {}) {
     const t = this.player;
     const game = this.currentGame(t);
     if (!game || this._finalized) return { penalty: 0, free: false };
     t.failStreak++;
+    const duo = !!opts.duo;
     let p = penalty;
     let free = false;
-    if (primaryAttr(game) === 'stamina' && t.def.members.includes('zhebie')) p = Math.max(1, p - 1);
-    if (t.def.members.includes('daxia') && !t.bugFailUsedToday) {
+    if (primaryAttr(game) === 'stamina' && t.playerCharId === 'zhebie') p = Math.max(1, p - 1);
+    // 徐大虾「规则漏洞」：每天第一次失败不罚时（由你操控时生效）
+    if (t.playerCharId === 'daxia' && !t.bugFailUsedToday) {
       t.bugFailUsedToday = true;
       p = 0;
       free = true;
     }
     if (p > 0) this.applyPenalty(t, p);
+    const mate = t.teammateId ? CHARACTERS[t.teammateId] : null;
+    const who = duo && mate ? `队友 ${mate.short}` : '你';
     this.emit(
       'fail',
-      free ? '🦐 徐大虾抓住规则漏洞：这次失败不罚时！' : `😵 你在「${game.name}」失手，罚时 +${p} 分钟`,
-      { teamId: t.id, gameId: game.id, byPlayer: true, penalty: p }
+      free ? '🦐 徐大虾抓住规则漏洞：这次失败不罚时！' : `😵 ${who} 在「${game.name}」失手，罚时 +${p} 分钟`,
+      { teamId: t.id, gameId: game.id, byPlayer: true, duo, penalty: p }
     );
     return { penalty: p, free };
   }
