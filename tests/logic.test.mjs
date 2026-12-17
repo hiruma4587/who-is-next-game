@@ -252,6 +252,27 @@ test('玩家流程：通关 / 失败罚时 / 放弃 / 拔河 / 成长', () => {
   assert.notEqual(race.result.punishedTeamId, 'T1');
 });
 
+test('罚时扣减当天 3 小时倒计时，倒计时归零立即结束当天', () => {
+  const season = new Season({ playerTeamId: 'T1', rng: mulberry32(21) });
+  const race = season.startDay(0);
+  const p = race.player;
+  // 放弃/失误/失败的罚时都直接作用于同一个 timeLeft（当天 3 小时倒计时）
+  race.applyPenalty(p, GIVE_UP_COST);
+  assert.equal(p.timeLeft, DAY_LIMIT - GIVE_UP_COST);
+  const beforeFail = p.timeLeft;
+  const f = race.playerFailCurrent(4);
+  assert.equal(f.penalty, 4);
+  assert.equal(p.timeLeft, beforeFail - 4);
+  assert.equal(race.ended, false);
+  // 倒计时一旦归零，当天竞速立即结束并产出结算
+  let guard = 0;
+  while (!race.ended && guard++ < 10) race.tick(60);
+  assert.equal(p.timeLeft, 0);
+  assert.equal(race.ended, true, '倒计时归零后当天应立即结束');
+  assert.ok(race.result, '应产出当天结算结果');
+  assert.equal(race.result.dayNumber, 1);
+});
+
 test('徐大虾规则漏洞：每天第一次失败不罚时；哲别体力关罚时 -1', () => {
   const season = new Season({ playerTeamId: 'T2', rng: mulberry32(11) });
   const race = season.startDay(0);
