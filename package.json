@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node --test tests/"
+    "test": "node --test tests/logic.test.mjs"
   },
   "keywords": ["下一个是谁", "bilibili", "web-game", "variety-show", "vanilla-js"],
   "license": "MIT"
