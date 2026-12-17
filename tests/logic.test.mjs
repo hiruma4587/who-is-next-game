@@ -205,6 +205,11 @@ test('玩家流程：通关 / 失败罚时 / 放弃 / 拔河 / 成长', () => {
   assert.equal(p.idx, 2);
   // 同一天不能放弃第二次
   assert.equal(race.playerGiveUp(), false);
+  // 放弃只跳过当前这一关，后续关卡照常继续
+  assert.equal(race.playerGame.id, 3, '放弃第 2 关后，第 3 关照常继续');
+  assert.equal(p.idx, 2, '放弃只让进度前进 1 关');
+  // 每天 1 次：第二天放弃次数重置
+  assert.equal(season.startDay(1).player.gaveUpUsed, false, '新的一天放弃机会重置');
 
   // 连过 2、3、4 关 → 自动通过第 5 关拔河节点，进入第 6 关；对手到达拔河节点后挂起玩家对阵
   race.playerClearCurrent(); // 3
