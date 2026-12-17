@@ -375,7 +375,7 @@ function setupDiceSum(root, cfg, ctx, api) {
           streak++;
           render();
           if (streak >= rounds) {
-            api.win(msg, `🎉 连续 ${rounds} 人全部猜中！`, `总和 ${s}，猜「${label}」命中`, 750);
+            api.win(msg, rounds > 1 ? `🎉 连续 ${rounds} 人全部猜中！` : `🎉 猜对了！总和 ${s}`, `总和 ${s}，猜「${label}」命中`, 750);
           } else {
             ctx.sfx('hit');
             msg.textContent = `✅ 猜对了！总和 ${s}，下一位队友继续！`;

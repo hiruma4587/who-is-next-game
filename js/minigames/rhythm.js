@@ -8,7 +8,12 @@ export default function rhythm(game, ctx) {
   const cfg = game.cfg || {};
   const need = cfg.hits || 10;
   const cycle = cfg.cycle || 1.0;
-  const zone = zonePct(cfg.baseZone ?? 12, cfg.zoneGain ?? 15, ctx.bonus);
+  // 交替接力（踢毽子）：每一次出手按当前出手者（你 / 队友）的加成决定判定区宽度
+  const relay = !!(game.duoRelay && ctx.relay);
+  const relayBonuses = relay ? ctx.relay.bonuses : null;
+  const relayNames = relay ? ctx.relay.names : null;
+  const zoneFor = (idx) => zonePct(cfg.baseZone ?? 12, cfg.zoneGain ?? 15, relay ? relayBonuses[idx % 2] : ctx.bonus);
+  const zone = zoneFor(0);
 
   let alive = true;
   let raf = 0;
@@ -40,7 +45,11 @@ export default function rhythm(game, ctx) {
       const on = streak >= Math.ceil((i + 1) * per - 0.001);
       pips.append(h('span', { class: 'pip dot' + (on ? ' on' : '') }));
     }
-    info.textContent = `连击 ${streak} / ${need} · 断了从头再来（失手罚时 1 分钟）`;
+    if (relay) {
+      info.textContent = `连击 ${streak} / ${need} · ${Math.min(streak + 1, need)} / ${need} 这一下由 ${relayNames[streak % 2]} 出手（交替接力，断了从头再来）`;
+    } else {
+      info.textContent = `连击 ${streak} / ${need} · 断了从头再来（失手罚时 1 分钟）`;
+    }
   }
   renderInfo();
 
@@ -72,6 +81,7 @@ export default function rhythm(game, ctx) {
       if (zoneLocked) return;
       zoneLocked = true;
       streak++;
+      if (relay) track.setZone(zoneFor(streak)); // 下一下换另一名队友出手，判定区按 TA 的属性
       track.flash('hit');
       ctx.sfx('hit', { streak });
       renderInfo();
@@ -79,7 +89,12 @@ export default function rhythm(game, ctx) {
         locked = true;
         mgRoot.classList.add('won');
         settleTimer = setTimeout(() => {
-          if (alive) ctx.finish({ success: true, detail: `连续 ${need} 次一气呵成！` });
+          if (alive) {
+            ctx.finish({
+              success: true,
+              detail: relay ? `${relayNames[0]} 与 ${relayNames[1]} 交替接力 ${need} 次全部成功！` : `连续 ${need} 次一气呵成！`,
+            });
+          }
         }, 300);
       }
     } else {
@@ -87,6 +102,7 @@ export default function rhythm(game, ctx) {
       track.flash('miss');
       ctx.sfx('miss');
       streak = 0;
+      if (relay) track.setZone(zoneFor(0));
       ctx.addPenalty(1);
       renderInfo();
       // 失手后重新起拍

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { GAMES, GAME_MAP, DAYS, gamesForDay, primaryAttr, TOTAL_GAMES, isDuo } from '../js/data/games.js';
+import { GAMES, GAME_MAP, DAYS, gamesForDay, primaryAttr, TOTAL_GAMES, isDuo, isCoop, roundGame } from '../js/data/games.js';
+import { shuffle } from '../js/ui/dom.js';
 import { CHARACTERS, TEAMS, TEAM_MAP, CHARACTER_LIST } from '../js/data/characters.js';
 import { QUIZ_SETS } from '../js/data/quizzes.js';
 import {
@@ -22,7 +23,6 @@ import {
   mulberry32,
   formatClock,
   OVERTIME,
-  duoSuccessChance,
 } from '../js/core/race.js';
 
 test('关卡数据：第二季 35 关 + 1 个加赛，按综艺顺序编排', () => {
@@ -364,11 +364,14 @@ test('时钟格式化', () => {
   assert.equal(formatClock(0), '00:00:00');
 });
 
-test('双人关标记：11 个协作关由你上手 + 队友后手模拟，其余关卡亲手操作', () => {
-  const duoIds = GAMES.filter((g) => isDuo(g)).map((g) => g.id);
-  assert.deepEqual(duoIds, [3, 4, 8, 12, 13, 22, 23, 25, 26, 32, 100]);
-  // 拔河、十连猜、加赛之外的单人代表关卡不是双人关
+test('双人关标记：7 个接力关（你 + 队友各一回合）与 4 个双人配合一次关', () => {
+  // 需要两人各自通过：吹气球、爱莲说、呼啦圈、踢毽子、转到你、猜点数、加赛
+  assert.deepEqual(GAMES.filter((g) => isDuo(g)).map((g) => g.id), [3, 4, 8, 12, 22, 26, 100]);
+  // 只需双人配合一次行动：套圈儿、碰撞球、你画我猜、连连看
+  assert.deepEqual(GAMES.filter((g) => isCoop(g)).map((g) => g.id), [13, 23, 25, 32]);
+  // 拔河、十连猜之外的单人代表关卡既不是接力关也不是配合关
   assert.equal(isDuo(GAME_MAP[1]), false);
+  assert.equal(isCoop(GAME_MAP[1]), false);
   assert.equal(isDuo(GAME_MAP[5]), false);
   assert.equal(isDuo(GAME_MAP[20]), false);
   assert.equal(isDuo(GAME_MAP[100]), true);
@@ -441,17 +444,34 @@ test('选人：只操作一名角色，属性按本人 + 特长 + 羁绊计算',
   assert.equal(rt.growth.yuge, undefined);
 });
 
-test('双人关：你先亲手完成自己的部分，队友后手按属性模拟成功率', () => {
-  assert.ok(duoSuccessChance(80, 1) > duoSuccessChance(50, 1));
-  assert.ok(duoSuccessChance(50, 2) < duoSuccessChance(50, 1));
-  assert.ok(duoSuccessChance(999, 1) <= 0.94);
-  assert.ok(duoSuccessChance(-999, 3) >= 0.12);
+test('双人关：按规则拆成你的回合与队友回合，两人都通过才算过关', () => {
+  // 需要两人各自完成的关卡（进入队友回合）
+  assert.deepEqual(GAMES.filter(isDuo).map((g) => g.id), [3, 4, 8, 12, 22, 26, 100]);
+  // 只需双人配合一次（一人完成/猜中即通关）的关卡不进入队友回合
+  assert.deepEqual(GAMES.filter(isCoop).map((g) => g.id), [13, 23, 25, 32]);
+
+  // 各关两回合的拆分配置：你的回合 + 队友回合 = 规则要求的合计
+  assert.equal(roundGame(GAME_MAP[3], 0).cfg.targets, 3);
+  assert.equal(roundGame(GAME_MAP[3], 1).cfg.targets, 2);
+  assert.equal(roundGame(GAME_MAP[3], 0).cfg.targets + roundGame(GAME_MAP[3], 1).cfg.targets, GAME_MAP[3].cfg.targets);
+  assert.equal(roundGame(GAME_MAP[4], 0).cfg.need, 3);
+  assert.equal(roundGame(GAME_MAP[4], 1).cfg.need, 2);
+  for (const id of [22, 26]) {
+    assert.equal(roundGame(GAME_MAP[id], 0).cfg.rounds, 1);
+    assert.equal(roundGame(GAME_MAP[id], 1).cfg.rounds, 1);
+  }
+  // 呼啦圈两回合各自连续 10 个；踢毽子是交替接力（duoRelay），不拆回合
+  assert.equal(roundGame(GAME_MAP[8], 0).cfg.hits, 10);
+  assert.equal(roundGame(GAME_MAP[8], 1).cfg.hits, 10);
+  assert.ok(GAME_MAP[12].duoRelay && GAME_MAP[12].cfg.hits === 10);
+  // 原始关卡配置不被改写
+  assert.equal(GAME_MAP[3].cfg.targets, 5);
+  assert.equal(GAME_MAP[4].cfg.set, 'ailianshuo');
 
   const season = new Season({ playerCharId: 'daxia', rng: mulberry32(21) });
   const race = season.startDay(0);
   const p = race.player;
-  const mate = race.player.teammateId;
-  assert.equal(mate, 'yuge');
+  assert.equal(p.teammateId, 'yuge');
   assert.equal(race.player.playerCharId, 'daxia');
 
   // 通过第 1、2 关后进入第 3 关「吹气球」（双人关，体力）
@@ -463,46 +483,47 @@ test('双人关：你先亲手完成自己的部分，队友后手按属性模�
   assert.ok(info);
   assert.equal(info.mateId, 'yuge');
   assert.equal(info.game.id, 3);
-  const expectChance = duoSuccessChance(gameStatForChar(p, 'yuge', GAME_MAP[3]).value, 1);
-  assert.ok(Math.abs(info.chance - expectChance) < 1e-9);
-  assert.ok(info.chance > 0 && info.chance < 1);
+  // 队友回合按队友自己的生效属性判定（不再折算成固定成功率）
+  const mateStat = gameStatForChar(p, 'yuge', GAME_MAP[3]);
+  assert.ok(Math.abs(info.bonus - mateStat.bonus) < 1e-9);
+  assert.equal(info.stat.charId, 'yuge');
 
-  // 强制失败：罚时、不推进、不成长队友
-  race.rng = () => 0.999;
+  // 队友回合失手：罚时照常从倒计时扣，不推进、不成长队友（大虾当天首次失败免罚，第二次正常罚）
   const beforeTime = p.timeLeft;
-  const failOut = race.playerDuoAttempt(4);
-  assert.equal(failOut.success, false);
-  // 大虾规则漏洞：当天第一次失败免罚
-  assert.equal(failOut.fail.free, true);
+  const failOut = race.playerFailCurrent(4, { duo: true });
+  assert.equal(failOut.free, true);
   assert.equal(p.timeLeft, beforeTime);
-  // 第二次失败正常罚时
-  const failOut2 = race.playerDuoAttempt(4);
-  assert.equal(failOut2.success, false);
-  assert.equal(failOut2.fail.penalty, 4);
+  const failOut2 = race.playerFailCurrent(4, { duo: true });
+  assert.equal(failOut2.penalty, 4);
   assert.equal(p.timeLeft, beforeTime - 4);
   assert.equal(p.growth.yuge, undefined);
   assert.equal(p.idx, 2);
 
-  // 强制队友后手成功：推进到第 4 关，你与队友各成长主属性（体力 +1）
-  race.rng = () => 0;
-  const okOut = race.playerDuoAttempt(4);
-  assert.equal(okOut.success, true);
-  assert.equal(okOut.cleared.mateId, 'yuge');
-  assert.equal(okOut.cleared.playerGrowthAttr, 'stamina');
+  // 你的回合与队友回合都通过后：推进到第 4 关，你与队友各成长主属性（体力 +1）
+  const okOut = race.playerDuoClearCurrent();
+  assert.equal(okOut.mateId, 'yuge');
+  assert.equal(okOut.growthAttr, 'stamina');
   assert.equal(p.growth.yuge.stamina, 1);
   // 前两关单人关成长大虾本人（准度、运气各 +1），本次双人关大虾与雨哥体力各 +1
   assert.deepEqual(p.growth.daxia, { stamina: 1, accuracy: 1, brain: 0, luck: 1 });
   assert.equal(p.idx, 3);
   assert.equal(race.playerGame.id, 4);
+  assert.ok(isDuo(race.playerGame));
+});
 
-  // 加赛里队友那一投的成功率随队友属性变化
-  const c1 = race.teammateChanceFor(GAME_MAP[100]);
-  assert.ok(c1 >= 0.12 && c1 <= 0.94);
-  const s2 = new Season({ playerCharId: 'liyuanjun', rng: mulberry32(22) });
-  const r2 = s2.startDay(1);
-  const c2 = r2.teammateChanceFor(GAME_MAP[100]);
-  assert.ok(c2 >= 0.12 && c2 <= 0.94);
-  assert.notEqual(c1, c2);
+test('答题：选项可乱序，正确答案不固定在第一个位置', () => {
+  for (const set of Object.values(QUIZ_SETS)) {
+    for (const q of set.questions) {
+      assert.equal(q.options.length, 4);
+      assert.ok(q.options.includes(q.answer));
+      assert.equal(new Set(q.options).size, 4);
+    }
+  }
+  // 与 quiz.js 相同的洗牌方式：正确答案落点随 rng 变化
+  const q = QUIZ_SETS.ailianshuo.questions[0];
+  const pos = new Set();
+  for (let seed = 1; seed <= 30; seed++) pos.add(shuffle(q.options, mulberry32(seed)).indexOf(q.answer));
+  assert.ok(pos.size >= 3, `正确答案位置只出现了 ${[...pos]}，仍然过于固定`);
 });
 
 test('在场的神：只有操控三木时才有每天首次 15% 直接通关', () => {

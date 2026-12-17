@@ -1,6 +1,6 @@
 // 赛季 / 单日竞速引擎（纯逻辑，不依赖 DOM，可在 Node 中直接测试）
 // 赛制：6 人 3 队，玩家只操作其中 1 名角色（同队另一人是队友）；每天限时 3 小时(180 分钟)按顺序竞速闯关；
-// 单人关由玩家亲手完成（按操控角色的属性加成），双人关由队友按自身属性/特长模拟成功率；
+// 单人关由玩家亲手完成（按操控角色的属性加成）；双人关由你与队友各完成自己的回合（都按本人属性与特长判定），两人都通过才算过关；
 // 每组每天 1 次「放弃」（罚时 30 分钟）；当天进度最后一名接受「半头染发」；四天结束后通关数最多的队伍就是「通关王（素材王）」。
 
 import { DAYS, gamesForDay, primaryAttr } from '../data/games.js';
@@ -21,12 +21,6 @@ export function mulberry32(seed) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-// 双人关队友后手成功率：由队友在本关的生效属性（与难度）决定
-export function duoSuccessChance(value, diff = 1) {
-  const v = clamp((value - 50) / 50, -1.2, 1.2);
-  return clamp(0.42 + 0.55 * v - 0.05 * (diff - 1), 0.12, 0.94);
 }
 
 const teamLabel = (t) => (t.isPlayer ? '你' : t.def.name);
@@ -433,26 +427,14 @@ export class DayRace {
     return this.rng() < 0.15;
   }
 
-  // 指定角色在某关的成功率（双人关队友后手、加赛队友那一投用）
-  charChanceFor(team, charId, game) {
-    const stat = gameStatForChar(team, charId, game);
-    return { chance: duoSuccessChance(stat.value, game.diff), stat, charId };
-  }
-
-  // 当前关若是双人关：返回队友后手信息 { mateId, chance, stat, game }
+  // 当前关若是双人关：返回队友回合的信息 { mateId, game, stat, bonus }（队友回合的判定按 TA 自己的生效属性）
   duoInfo(team = this.player) {
     const game = this.currentGame(team);
     if (!game || !game.duo) return null;
     const mateId = team.teammateId;
     if (!mateId) return null;
-    return { ...this.charChanceFor(team, mateId, game), mateId, game };
-  }
-
-  // 加赛「秒杀版扔水瓶」里队友那一投的成功率
-  teammateChanceFor(game) {
-    const t = this.player;
-    if (!t.teammateId) return duoSuccessChance(50, game.diff);
-    return this.charChanceFor(t, t.teammateId, game).chance;
+    const stat = gameStatForChar(team, mateId, game);
+    return { mateId, game, stat, bonus: stat.bonus };
   }
 
   // 玩家亲手通过当前关：只成长操控的角色
@@ -474,7 +456,7 @@ export class DayRace {
     return { game, growthAttr: attr };
   }
 
-  // 双人关「队友后手」也成功后过关：你与队友各成长主属性 +1
+  // 双人关「两人都通过」后过关：你与队友各成长主属性 +1
   playerDuoClearCurrent() {
     const t = this.player;
     const game = this.currentGame(t);
@@ -496,22 +478,7 @@ export class DayRace {
     return { game, growthAttr: attr, playerGrowthAttr: attr, mateId };
   }
 
-  // 双人关：你亲手通过自己的部分后，掷骰判定队友后手是否成功（失败罚时规则与亲手操作一致）
-  playerDuoAttempt(penalty) {
-    const t = this.player;
-    const game = this.currentGame(t);
-    if (!game || this._finalized) return null;
-    const info = this.duoInfo(t);
-    if (!info) return null;
-    const success = this.rng() < info.chance;
-    if (!success) {
-      const fail = this.playerFailCurrent(penalty, { duo: true });
-      return { success: false, game, chance: info.chance, mateId: info.mateId, stat: info.stat, fail };
-    }
-    const cleared = this.playerDuoClearCurrent();
-    return { success: true, game, chance: info.chance, mateId: info.mateId, stat: info.stat, cleared };
-  }
-
+  // 失败罚时：opts.duo 为 true 表示是队友回合失手（播报归因给队友）；每次失败都从当天倒计时扣除
   playerFailCurrent(penalty, opts = {}) {
     const t = this.player;
     const game = this.currentGame(t);

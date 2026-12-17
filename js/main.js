@@ -1,7 +1,7 @@
 // 《下一个是谁》第二季 · 网页同人闯关赛 —— 主流程与界面
 
 import { TEAMS, TEAM_MAP, CHARACTERS, ATTRS, ATTR_MAP, DYE_COLORS } from './data/characters.js';
-import { DAYS, GAMES, GAME_MAP, TOTAL_GAMES, primaryAttr, attrWeightsText, isDuo } from './data/games.js';
+import { DAYS, GAMES, GAME_MAP, TOTAL_GAMES, primaryAttr, attrWeightsText, isDuo, isCoop, roundGame } from './data/games.js';
 import { clamp, gameStat, gameStatForChar, teamStat, charStat, charEffectiveStats } from './core/stats.js';
 import {
   Season,
@@ -163,7 +163,7 @@ function renderTitle() {
       <div class="title-kicker">B 站综艺《下一个是谁》同人 · 网页闯关游戏</div>
       <h1 class="title-logo"><span class="t1">下一个</span><span class="t2">是谁</span><span class="t3">？</span></h1>
       <div class="title-sub">第二季 · 2v2v2 三组竞速 · 每天 3 小时 · 35 关按综艺原顺序重现</div>
-      <p class="title-desc">六位 UP 主各有所长——按人设分配初始属性，属性在关卡里变成实打实的加成。选<b>一名角色</b>亲自操作：所有关卡都由你亲手挑战；双人协作关里，你完成自己的部分后，由同队队友按 TA 的属性自动模拟后手成功率——两人都过关才算通过。在限时竞速里一关一关往前冲：每天最后一名的队伍要接受<b>半头染发</b>，四天后通关数最多的就是<b>通关王（素材王）</b>。</p>
+      <p class="title-desc">六位 UP 主各有所长——按人设分配初始属性，属性在关卡里变成实打实的加成。选<b>一名角色</b>亲自操作：所有关卡都由你亲手挑战；双人接力关里，先由你完成自己的部分，通过后再轮到队友出手（仍由你代操作，判定按队友自己的属性）——两人都通过才算过关；踢毽子更是你一脚我一脚交替接力。在限时竞速里一关一关往前冲：每天最后一名的队伍要接受<b>半头染发</b>，四天后通关数最多的就是<b>通关王（素材王）</b>。</p>
       <div class="title-actions">
         <button class="btn btn-primary btn-huge" id="btn-start">🔥 开始新赛季</button>
         <button class="btn btn-ghost btn-big" id="btn-howto">📖 玩法说明</button>
@@ -207,7 +207,7 @@ function openHowTo() {
           <li>六位 UP 主分成三队：<b>父子组</b>、<b>雨虾组合</b>、<b>莉莉三木</b>，2v2v2 竞速。你只操控其中 <b>1 名角色</b>，同队另一人就是你的队友。</li>
           <li>共 4 天，每天限时 <b>3 小时</b>（网页版 1 秒 ≈ ${MIN_PER_SEC} 游戏分钟，一天约现实 ${REAL_DAY_MIN} 分钟），按综艺原顺序逐关闯关，先过完全部关卡者领先。</li>
           <li><b>单人关</b>（大多数关卡，含拔河、十连猜、加赛第一投）：由你亲手操作，判定区宽度、成功率、容错都按<b>你操控的角色</b>的属性、特长与队伍羁绊计算。</li>
-          <li><b>双人关</b>（吹气球、爱莲说、呼啦圈、踢毽子、套圈儿、转到你、碰撞球、你画我猜、猜点数、连连看，以及加赛里队友的那一投）：<b>你的部分照样由你亲手操作</b>；你完成后由队友按 TA 自身的属性与特长模拟后手成功率，<b>两人都过关才算通过</b>。通过后你与队友的主属性各 +1。</li>
+          <li><b>双人关</b>（吹气球 3+2 个、爱莲说 3+2 句、呼啦圈 10+10 个、转到你 1+1 次、猜点数 1+1 次，以及加赛里队友的那一投）：由你与队友<b>各完成自己的回合</b>——你先亲手完成，通过后队友再出手（仍由你代队友操作，判定区 / 成功率按队友自己的属性与特长计算），<b>两人都通过才算过关</b>，通过后你与队友的主属性各 +1；<b>踢毽子</b>是两人交替接力共 10 次，每一下按当前出手者的属性判定，断了从头再来。另有关卡只需双人配合一次（套圈儿、碰撞球、你画我猜、连连看），一人完成 / 猜中即通关。</li>
           <li>每队每天有 <b>1 次「放弃」</b>：选择关卡时或小游戏进行中都可以点「🏳️ 放弃本关」，<b>只跳过当前这一关</b>（不计通关），后续关卡照常继续；罚时 +${GIVE_UP_COST} 分钟，每个比赛日重置 1 次。</li>
           <li><b>罚时规则</b>：失误、失败、放弃、拔河失利等所有罚时都<b>直接从当天 3 小时倒计时里扣除</b>；<b>倒计时归零，当天竞速立即结束</b>并结算（还在进行的小游戏也会中止）。</li>
           <li>每天结算时进度最后一名接受 <b>半头染发</b>（玩家垫底可自选颜色），次日全属性 +5「知耻后勇」。</li>
@@ -217,7 +217,7 @@ function openHowTo() {
         <ul>
           <li>四项属性 0–100：💪体力 / 🎯准度 / 🧠脑力 / 🍀运气。</li>
           <li>你操控的角色属性 = 自身初始/成长值 + 自身特长加成 + 队伍羁绊加成（AI 队伍仍按「62% 队内最高 + 38% 队友兜底」合成，保证三队在同一套模型下竞速）。</li>
-          <li>单人关按属性权重合成后得到 <b>本关加成 =（生效值 − 50）/ 50</b>：加成越高，判定区越宽、成功率越高、容错越大；双人关里你亲手挑战的部分同样按你的加成计算，而队友后手则把队友在本关的生效属性折算为 <b>后手成功率</b>。</li>
+          <li>单人关按属性权重合成后得到 <b>本关加成 =（生效值 − 50）/ 50</b>：加成越高，判定区越宽、成功率越高、容错越大；双人关里<b>每一回合都按当前出手者自己的加成计算</b>：你的回合按你的属性，队友的回合按队友的属性。</li>
           <li>每次通关，本关主属性 <b>+1</b>：单人关加在你操控的角色身上；双人关你与队友各 +1（成长上限 +40）。</li>
         </ul>
         <h3>六位嘉宾的初始属性与特长</h3>
@@ -264,8 +264,8 @@ function charCardHTML(c, teamDef) {
         <div class="member-passive"><b>${c.passive.name}</b>：${esc(c.passive.desc)}</div>
       </div>
       <div class="member">
-        <div class="member-head"><span class="member-name">队友 ${mate.emoji} ${mate.name}</span><span class="member-title">双人关后手模拟</span></div>
-        <div class="member-passive">双人关你先完成自己的部分，再由 ${mate.name} 按 TA 的属性与特长模拟后手成功率，两人都过关才算通过</div>
+        <div class="member-head"><span class="member-name">队友 ${mate.emoji} ${mate.name}</span><span class="member-title">双人关接力回合</span></div>
+        <div class="member-passive">双人关先由你完成自己的部分，通过后再由你代 ${mate.name} 出手，判定按 TA 的属性与特长计算，两人都通过才算通过</div>
       </div>
     </div>
     <div class="team-stats">${stats}</div>
@@ -282,10 +282,10 @@ function renderSelect() {
     <header class="select-head">
       <button class="btn btn-ghost btn-sm" id="btn-back">← 返回首页</button>
       <div class="select-title"><div class="kicker">第二季 · 选人</div><h2>选择你要操作的角色</h2></div>
-      <div class="select-hint">六位 UP 主任选其一 · 所有关卡由你亲手操作 · 双人关队友按属性模拟后手</div>
+      <div class="select-hint">六位 UP 主任选其一 · 所有关卡由你亲手操作 · 双人关你先出手、队友接力（按队友属性判定）</div>
     </header>
     <div class="team-grid char-grid">${TEAMS.map((t) => t.members.map((m) => charCardHTML(CHARACTERS[m], t)).join('')).join('')}</div>
-    <footer class="select-foot">初始属性范围 0–100（按综艺人设设定）；你操控的角色按「自身属性 + 个人特长 + 队伍羁绊」计算加成，双人关里你照样亲手完成自己的部分，队友的后手成功率则按 TA 的属性与特长模拟，两人都过关才算通过。每次通关本关主属性 +1。</footer>
+    <footer class="select-foot">初始属性范围 0–100（按综艺人设设定）；你操控的角色按「自身属性 + 个人特长 + 队伍羁绊」计算加成。双人关先由你亲手完成自己的回合，再代队友出手（判定按队友自己的属性与特长计算），两人都通过才算过关；每次通关本关主属性 +1。</footer>
   </div>`;
   document.getElementById('btn-back').onclick = () => {
     sfx('click');
@@ -359,7 +359,7 @@ function showDayIntro() {
   const mate = p.teammateId ? CHARACTERS[p.teammateId] : null;
   const specials = [];
   specials.push(`⏱️ 限时 ${DAY_LIMIT} 分钟（网页版 1 秒 ≈ ${MIN_PER_SEC} 分钟，约现实 ${REAL_DAY_MIN} 分钟），按顺序闯关，先过完全部关卡者领先。所有罚时都直接从倒计时里扣除，倒计时归零当天立即结束。`);
-  specials.push(`👤 所有关卡都由你亲手操作；🤝 双人关你完成自己的部分后，由队友${mate ? ` ${mate.emoji} ${mate.name}` : ''}按 TA 的属性模拟后手成功率，两人都过关才算通过。`);
+  specials.push(`👤 所有关卡都由你亲手操作；🤝 双人关你先完成自己的部分，再代队友${mate ? ` ${mate.emoji} ${mate.name}` : ''}出手（判定按队友自己的属性），两人都通过才算过关。`);
   specials.push(`🏳️ 每队每天 1 次「放弃」：选关时或小游戏进行中都能放弃当前关——只跳过这一关、后续照常继续，罚时 +${GIVE_UP_COST} 分钟；今天最后一名要接受「半头染发」。`);
   if (race.dayNumber === 1) specials.push('💪 第 5 关「拔河」：按到达顺序两两对阵，一局定胜负，败者罚时 +30 分钟；通过拔河节点即计入通关，拔河由你亲自上阵。');
   if (race.dayNumber === 2) specials.push('⏰ 特殊赛制：3 小时到若无人通过第 17 关「钓鱼」→ 全体加时 30 分钟；加时后仍无人通过第 19 关「扔水瓶」→ 触发「秒杀版·扔水瓶」加赛（你扔第一投，队友那一投按属性模拟）。');
@@ -559,12 +559,12 @@ function gameCardHTML(game, p) {
   if (isDuo(game)) {
     const info = state.race.duoInfo(p);
     const mate = CHARACTERS[info.mateId];
-    const pct = Math.round(info.chance * 100);
-    const parts = info.stat.parts.map(partChipHTML).join('');
+    const stat = gameStatForChar(p, p.playerCharId, game);
+    const parts = stat.parts.map(partChipHTML).join('');
     return `<div class="pp-game duo-game">
       <div class="game-kicker">当前关卡 · 第 ${game.id} 关
         <span class="chip chip-${catClass(game.cat)}">${game.cat}</span>
-        <span class="chip chip-duo">🤝 双人关 · 你先上</span>
+        <span class="chip chip-duo">🤝 双人关 · ${game.duoRelay ? '交替接力' : '两回合接力'}</span>
         <span class="stars" title="难度 ${game.diff}/3">${fmtStars(game.diff)}</span>
       </div>
       <h2 class="game-name">${game.name}</h2>
@@ -572,24 +572,27 @@ function gameCardHTML(game, p) {
       ${game.note ? `<p class="game-note">📝 ${esc(game.note)}</p>` : ''}
       <div class="game-bonus duo-bonus">
         <div class="bonus-main">
-          <span class="bonus-label">你先亲手完成 · ${mate.emoji} ${esc(mate.name)} 后手成功率</span>
-          <span class="bonus-value ${pct >= 50 ? 'pos' : 'neg'}">${pct}%</span>
-          <span class="bonus-sub">你完成自己的部分后，由队友按 TA 的属性与特长模拟后手 · 两人都过关才算通过 · 属性权重 ${attrWeightsText(game)}</span>
+          <span class="bonus-label">先手：你（${CHARACTERS[p.playerCharId].short}）的本关加成 · 再接力：队友 ${mate.emoji} ${esc(mate.name)}</span>
+          <span class="bonus-value ${stat.bonus >= 0 ? 'pos' : 'neg'}">${describeBonus(game, stat.bonus)}</span>
+          <span class="bonus-sub">${game.duoDesc ? `流程：<b>${esc(game.duoDesc)}</b> · ` : ''}队友回合由你代队友操作，判定区 / 成功率按队友自己的属性与特长计算 · 两人都通过才算过关，通过后你与队友主属性各 +1 · 属性权重 ${attrWeightsText(game)}</span>
         </div>
         <div class="bonus-parts">${parts}</div>
       </div>
       <div class="game-pen">${penText}</div>
-      <button class="btn btn-primary btn-huge" id="btn-play">🎮 开始挑战（队友后手成功率 ${pct}%）</button>
+      <button class="btn btn-primary btn-huge" id="btn-play">🎮 开始挑战（双人关 · ${game.duoRelay ? '交替接力' : '2 回合'}）</button>
     </div>`;
   }
 
   const stat = gameStatForChar(p, p.playerCharId, game);
   const bonus = stat.bonus;
   const parts = stat.parts.map(partChipHTML).join('');
+  const soloChip = isCoop(game)
+    ? `<span class="chip chip-duo">🤝 双人配合 · 一次通过</span>`
+    : `<span class="chip chip-solo">👤 单人关 · 你亲手操作</span>`;
   return `<div class="pp-game">
     <div class="game-kicker">当前关卡 · 第 ${game.id} 关
       <span class="chip chip-${catClass(game.cat)}">${game.cat}</span>
-      <span class="chip chip-solo">👤 单人关 · 你亲手操作</span>
+      ${soloChip}
       <span class="stars" title="难度 ${game.diff}/3">${fmtStars(game.diff)}</span>
     </div>
     <h2 class="game-name">${game.name}</h2>
@@ -625,7 +628,7 @@ function refreshPlayerPanel() {
       ${teamPairHTML(team.members, { size: 'md', dye: runTeam.dyed })}
       <div>
         <div class="pp-name">${team.name} <span class="pp-you">你 · ${me.emoji} ${me.name}</span></div>
-        <div class="pp-sub">${mate ? `队友 ${mate.emoji} ${mate.name}（双人关后手） · ` : ''}今日已通关 <b id="pp-cleared">${p.clearedIds.length}</b> / ${race.games.length} 关 · ${p.gaveUpUsed ? '已用掉放弃' : '放弃机会还在'}</div>
+        <div class="pp-sub">${mate ? `队友 ${mate.emoji} ${mate.name}（双人关接力回合） · ` : ''}今日已通关 <b id="pp-cleared">${p.clearedIds.length}</b> / ${race.games.length} 关 · ${p.gaveUpUsed ? '已用掉放弃' : '放弃机会还在'}</div>
       </div>
     </div>
     <div class="pp-badges">
@@ -812,129 +815,6 @@ function bindGiveUpUi(el, onConfirm) {
   };
 }
 
-// ── 双人关：你亲手完成自己的部分后，队友按自身属性模拟后手成功率 ──
-
-function startDuoTeammatePhase(game) {
-  const m = state.modal;
-  const race = state.race;
-  if (!m || m.kind !== 'engine' || !race || race.ended) {
-    if (state.modal) closeModal(true);
-    afterModalClosed();
-    return;
-  }
-  const p = race.player;
-  const info = race.duoInfo(p);
-  if (!info || info.game.id !== game.id) {
-    closeModal(true);
-    afterModalClosed();
-    return;
-  }
-  const mate = CHARACTERS[info.mateId];
-  const pct = Math.round(info.chance * 100);
-  const el = m.el;
-  m.engine = null;
-  state.engine = null;
-  el.className = 'modal engine-modal duo-modal engine-shell';
-  el.innerHTML = `
-    <header class="em-head">
-      <div class="em-title">
-        <span class="em-no">第 ${game.id} 关</span>
-        <h2>${game.name}</h2>
-        <span class="chip chip-${catClass(game.cat)}">${game.cat}</span>
-        <span class="chip chip-duo">🤝 双人关 · 队友后手</span>
-        <span class="stars">${fmtStars(game.diff)}</span>
-      </div>
-      <div class="em-meta">
-        <span class="em-bonus">✅ 你的部分已完成 · 队友 ${mate.emoji} ${esc(mate.name)} 后手成功率 <b>${pct}%</b></span>
-      </div>
-    </header>
-    <div class="em-root">
-      <div class="duo-sim">
-        <div class="duo-sim-head">
-          <div class="duo-avatar">${avatarHTML(mate.id, { size: 'lg' })}</div>
-          <div class="duo-who">
-            <div class="duo-name">${mate.emoji} ${esc(mate.name)} <span class="chip chip-duo">队友后手</span></div>
-            <div class="duo-sub">你的部分已完成！轮到队友 ${esc(mate.name)} 出手，成功率按 TA 的属性、特长与队伍羁绊模拟</div>
-          </div>
-          <div class="duo-chance"><b>${pct}%</b><span>后手成功率</span></div>
-        </div>
-        <div class="duo-roll rolling" id="duo-roll">🎲 正在按 ${esc(mate.name)} 的属性判定（成功率 ${pct}%）…</div>
-      </div>
-    </div>`;
-  modalLater(() => {
-    if (!state.modal || state.modal.el !== el) return;
-    if (!state.race || state.race.ended) {
-      closeModal(true);
-      onRaceEnded();
-      return;
-    }
-    const cur = state.race.playerGame;
-    if (!cur || cur.id !== game.id) {
-      closeModal(true);
-      afterModalClosed();
-      return;
-    }
-    const out = state.race.playerDuoAttempt(attemptPenalty(game));
-    if (!out) {
-      closeModal(true);
-      afterModalClosed();
-      return;
-    }
-    if (out.success) presentDuoClear(game, out, mate, pct);
-    else presentDuoFail(game, out, mate, pct);
-  }, 900);
-}
-
-function presentDuoClear(game, out, mate, pct) {
-  const race = state.race;
-  const p = race.player;
-  sfx('clear');
-  updateRaceHUD();
-  refreshPlayerPanel();
-  const growthName = ATTR_MAP[out.cleared.growthAttr].name;
-  const nextGame = race.playerGame;
-  const detail = `✅ 你完成了自己的部分 · 🤝 队友 ${mate.emoji} ${esc(mate.name)} 后手成功（成功率 ${pct}%） · 成长：你与队友 ${esc(mate.short)} ${growthName} +1`;
-  showAttemptResult('win', {
-    emoji: '🤝',
-    title: `第 ${game.id} 关「${game.name}」通过！`,
-    detail,
-    note: p.finished || !nextGame ? '你已通关今天全部关卡！等待其他队伍结束…' : `下一关：第 ${nextGame.id} 关「${nextGame.name}」`,
-    showNext: true,
-  });
-}
-
-function presentDuoFail(game, out, mate, pct) {
-  const race = state.race;
-  const p = race.player;
-  const r = out.fail;
-  sfx('fail');
-  flashClockPenalty(r.penalty);
-  updateRaceHUD();
-  refreshPlayerPanel();
-  if (race.ended || p.timeLeft <= 0) {
-    showAttemptResult('lose', {
-      emoji: '⏰',
-      title: '时间耗尽！',
-      detail: `队友 ${mate.emoji} ${esc(mate.name)} 没顶住…`,
-      note: '三小时用完了，正在结算今日成绩…',
-      auto: 1600,
-    });
-    return;
-  }
-  const penLine = r.free ? '🦐 徐大虾「规则漏洞」发动：本次失败不罚时！' : `⏱️ 倒计时扣除 ${r.penalty} 分钟`;
-  const remain = p.gaveUpUsed ? '今天已经用过「放弃」机会了，只能再来一次。' : `也可以放弃本关：只跳过这一关、后续照常继续，罚时 +${GIVE_UP_COST} 分钟。`;
-  const buttons = [{ id: 'rb-retry', label: '🔁 再来一次', cls: 'btn-primary btn-big' }];
-  if (!p.gaveUpUsed) buttons.push({ id: 'rb-giveup', label: `🏳️ 放弃本关 (+${GIVE_UP_COST}′)`, cls: 'btn-danger' });
-  showAttemptResult('lose', {
-    emoji: r.free ? '🦐' : '😵',
-    title: `队友 ${esc(mate.short)} 失手了！`,
-    detail: `✅ 你的部分已完成 · ${penLine}<br><span class="duo-fail-sub">队友后手成功率 ${pct}%，这次运气没站在 ${esc(mate.short)} 这边…</span>`,
-    note: remain,
-    buttons,
-  });
-  bindFailButtons();
-}
-
 function bindFailButtons() {
   const retry = document.getElementById('rb-retry');
   if (retry)
@@ -953,25 +833,60 @@ function bindFailButtons() {
     };
 }
 
-function openGameModal(game) {
+// turn: 0 = 你的回合，1 = 队友回合（双人关第二回合，由你代队友操作，判定按队友属性）
+function openGameModal(game, opts = {}) {
   const race = state.race;
   const p = race.player;
-  const stat = gameStatForChar(p, p.playerCharId, game);
+  const duo = isDuo(game);
+  const turn = duo && opts.turn === 1 ? 1 : 0;
+  const mateTurn = turn === 1;
+  const actorId = mateTurn ? p.teammateId : p.playerCharId;
+  const actor = CHARACTERS[actorId];
+  const mateInfo = duo ? race.duoInfo(p) : null;
+  const mate = mateInfo ? CHARACTERS[mateInfo.mateId] : null;
+  const stat = gameStatForChar(p, actorId, game);
+  const playGame = roundGame(game, turn);
   const pen = failPenaltyInfo(p, game);
   const penNote = pen.daxiaFree ? '🦐 规则漏洞：今日首次失败免罚' : `失败罚时 -${pen.actual} 分钟（扣倒计时）${pen.zhebie ? '（撒撒的 -1）' : ''}`;
   const gu = gameGiveUpUi(p, game);
-  const duo = isDuo(game) ? race.duoInfo(p) : null;
-  const duoMate = duo ? CHARACTERS[duo.mateId] : null;
-  const duoPct = duo ? Math.round(duo.chance * 100) : 0;
-  const duoNote = duo
-    ? `<div class="duo-note" id="duo-note">
-        <div class="duo-note-avatar">${avatarHTML(duoMate.id, { size: 'md' })}</div>
+
+  const chipHTML = duo
+    ? game.duoRelay
+      ? `<span class="chip chip-duo">🤝 双人关 · 交替接力</span>`
+      : `<span class="chip chip-duo">🤝 双人关 · ${mateTurn ? '队友回合 2/2' : '你的回合 1/2'}</span>`
+    : isCoop(game)
+      ? `<span class="chip chip-duo">🤝 双人配合 · 一次通过</span>`
+      : `<span class="chip chip-solo">👤 单人关</span>`;
+  const bonusTitle = mateTurn ? `队友 ${actor.emoji} ${esc(actor.name)} 本关加成` : duo ? '你的本关加成' : '本关加成';
+  const bonusSub = duo
+    ? mateTurn
+      ? `按队友 ${esc(actor.name)} 自己的属性、特长与队伍羁绊计算，影响「${game.bonusLabel}」`
+      : `按你自己的属性、特长与队伍羁绊计算，影响「${game.bonusLabel}」`
+    : `影响「${game.bonusLabel}」`;
+
+  let duoNote = '';
+  if (duo) {
+    const who = mate || actor;
+    let head = '';
+    let body = '';
+    if (game.duoRelay) {
+      head = `🤝 双人关 · 交替接力（共 ${playGame.cfg?.hits || 10} 次）`;
+      body = `${esc(game.duoDesc || '你与队友交替出手')}：两人轮流出手、由你全程按键，<b>每一次判定区宽度都按当前出手者自己的属性与特长计算</b>；中途断了从头再来。`;
+    } else if (mateTurn) {
+      head = `✅ 你的部分已通过 · 轮到队友 ${who.emoji} ${esc(who.name)} 出手（回合 2/2）`;
+      body = `现在由你代队友操作，判定区 / 成功率按 <b>队友自己的属性与特长</b> 计算；<b>通过即本关通过</b>，你与队友的主属性各 +1。失手同样整组失败（从你的回合重新开始）。`;
+    } else {
+      head = `🤝 双人关 · 你的回合 1/2：先由你亲手完成自己的部分`;
+      body = `${game.duoDesc ? `本关流程：<b>${esc(game.duoDesc)}</b>。` : ''}你通过后，轮到队友 ${who.emoji} ${esc(who.name)} 出手（由你代队友操作，判定按队友属性）；<b>两人都通过才算过关</b>，通过后你与队友主属性各 +1。`;
+    }
+    duoNote = `<div class="duo-note" id="duo-note">
+        <div class="duo-note-avatar">${avatarHTML(who.id, { size: 'md' })}</div>
         <div class="duo-note-main">
-          <b>🤝 双人关：你先亲手完成自己的部分</b>
-          <span>你完成后由队友 ${duoMate.emoji} ${esc(duoMate.name)} 按 TA 的属性模拟后手，成功率 <b>${duoPct}%</b>；两人都过关才算通过，通过后你与队友主属性各 +1。</span>
+          <b>${head}</b>
+          <span>${body}</span>
         </div>
-      </div>`
-    : '';
+      </div>`;
+  }
 
   const el = openModal({
     kind: 'engine',
@@ -982,11 +897,11 @@ function openGameModal(game) {
           <span class="em-no">第 ${game.id} 关</span>
           <h2>${game.name}</h2>
           <span class="chip chip-${catClass(game.cat)}">${game.cat}</span>
-          ${duo ? `<span class="chip chip-duo">🤝 双人关 · 你先上</span>` : `<span class="chip chip-solo">👤 单人关</span>`}
+          ${chipHTML}
           <span class="stars">${fmtStars(game.diff)}</span>
         </div>
         <div class="em-meta">
-          <span class="em-bonus">本关加成 <b>${describeBonus(game, stat.bonus)}</b></span>
+          <span class="em-bonus">${bonusTitle} <b>${describeBonus(playGame, stat.bonus)}</b></span>
           <span class="em-pen">${penNote}</span>
           <span class="em-stats">${stat.parts.map((pp) => `${ATTR_ICONS[pp.attr]}${pp.value}`).join(' ')}</span>
           ${gu.btn}
@@ -1006,9 +921,10 @@ function openGameModal(game) {
   const root = el.querySelector('#engine-root');
   const ctx = {
     root,
-    game,
+    game: playGame,
     bonus: stat.bonus,
     stat,
+    actor: { id: actorId, name: actor.name, short: actor.short, isMate: mateTurn },
     rng: Math.random,
     sfx,
     addPenalty(mins) {
@@ -1020,14 +936,20 @@ function openGameModal(game) {
       race.player.failStreak++;
     },
     finish(res) {
-      onEngineFinish(res);
+      onEngineFinish(res, { game, turn });
     },
   };
+  if (game.duoRelay && mate) {
+    ctx.relay = {
+      bonuses: [stat.bonus, mateInfo.bonus],
+      names: [CHARACTERS[p.playerCharId].short, mate.short],
+    };
+  }
   state.modal.game = game;
-  state.modal.engine = mountEngine(game, ctx);
+  state.modal.engine = mountEngine(playGame, ctx);
 }
 
-function onEngineFinish(res) {
+function onEngineFinish(res, meta = {}) {
   const m = state.modal;
   if (!m || m.kind !== 'engine' || m.finished) return;
   m.finished = true;
@@ -1041,7 +963,8 @@ function onEngineFinish(res) {
   }
   state.engine = null;
   const race = state.race;
-  const game = m.game;
+  const game = meta.game || m.game;
+  const turn = meta.turn || 0;
   if (!race || race.ended) {
     closeModal(true);
     onRaceEnded();
@@ -1049,11 +972,43 @@ function onEngineFinish(res) {
   }
   if (res && res.success) {
     if (isDuo(game) && game.special !== 'sudden') {
-      startDuoTeammatePhase(game);
+      // 双人关：你的回合通过后，队友回合也是真实可玩的一回合（按队友属性判定）
+      if (!game.duoRelay && turn === 0) {
+        openGameModal(game, { turn: 1 });
+        return;
+      }
+      handleDuoClearFromEngine(game, res);
       return;
     }
     handleClearFromEngine(game, res);
-  } else handleFailFromEngine(game, res || {});
+  } else handleFailFromEngine(game, res || {}, { turn });
+}
+
+// 双人关两人都通过（或交替接力完成）：你与队友各成长主属性 +1
+function handleDuoClearFromEngine(game, res) {
+  const race = state.race;
+  const p = race.player;
+  const out = race.playerDuoClearCurrent();
+  sfx('clear');
+  if (!out) {
+    closeModal(true);
+    afterModalClosed();
+    return;
+  }
+  const mate = CHARACTERS[p.teammateId];
+  const growthName = ATTR_MAP[out.growthAttr].name;
+  const nextGame = race.playerGame;
+  const how = game.duoRelay ? `你与队友 ${esc(mate.short)} 交替接力成功` : `你与队友 ${esc(mate.name)} 都通过了`;
+  const detail = `${res.detail ? esc(res.detail) + ' · ' : ''}🤝 ${how} · 成长：你与队友 ${esc(mate.short)} ${growthName} 各 +1`;
+  updateRaceHUD();
+  refreshPlayerPanel();
+  showAttemptResult('win', {
+    emoji: '🤝',
+    title: `第 ${game.id} 关「${game.name}」通过！`,
+    detail,
+    note: p.finished || !nextGame ? '你已通关今天全部关卡！等待其他队伍结束…' : `下一关：第 ${nextGame.id} 关「${nextGame.name}」`,
+    showNext: true,
+  });
 }
 
 function handleClearFromEngine(game, res) {
@@ -1086,10 +1041,11 @@ function handleClearFromEngine(game, res) {
   });
 }
 
-function handleFailFromEngine(game, res) {
+function handleFailFromEngine(game, res, opts = {}) {
   const race = state.race;
   const p = race.player;
-  const r = race.playerFailCurrent(attemptPenalty(game));
+  const mateTurn = opts.turn === 1 && !!p.teammateId;
+  const r = race.playerFailCurrent(attemptPenalty(game), { duo: mateTurn });
   sfx('fail');
   flashClockPenalty(r.penalty);
   updateRaceHUD();
@@ -1109,10 +1065,16 @@ function handleFailFromEngine(game, res) {
   const remain = p.gaveUpUsed ? '今天已经用过「放弃」机会了，只能再来一次。' : `也可以放弃本关：只跳过这一关、后续照常继续，罚时 +${GIVE_UP_COST} 分钟。`;
   const buttons = [{ id: 'rb-retry', label: '🔁 再来一次', cls: 'btn-primary btn-big' }];
   if (!p.gaveUpUsed) buttons.push({ id: 'rb-giveup', label: `🏳️ 放弃本关 (+${GIVE_UP_COST}′)`, cls: 'btn-danger' });
+  const mateShort = mateTurn ? CHARACTERS[p.teammateId].short : '';
+  const detail = mateTurn
+    ? `✅ 你的部分已通过 · ${penLine}<br><span class="duo-fail-sub">本关需要两人都通过，再来一次将从你的回合重新开始。</span>`
+    : penLine;
   showAttemptResult('lose', {
     emoji: r.free ? '🦐' : '❌',
-    title: `失手了！${res.detail ? '「' + esc(res.detail) + '」' : ''}`,
-    detail: penLine,
+    title: mateTurn
+      ? `队友 ${esc(mateShort)} 失手了！${res.detail ? '「' + esc(res.detail) + '」' : ''}`
+      : `失手了！${res.detail ? '「' + esc(res.detail) + '」' : ''}`,
+    detail,
     note: remain,
     buttons,
   });
@@ -1374,8 +1336,7 @@ function openSuddenModal() {
   const me = CHARACTERS[player.playerCharId];
   const mate = player.teammateId ? CHARACTERS[player.teammateId] : null;
   const stat = gameStatForChar(player, player.playerCharId, game);
-  const mateChance = race.teammateChanceFor(game);
-  const matePct = Math.round(mateChance * 100);
+  const mateStat = player.teammateId ? gameStatForChar(player, player.teammateId, game) : null;
   state.paused = true;
   const gu = giveUpUiHTML({
     btnLabel: '🏳️ 放弃加赛',
@@ -1398,7 +1359,7 @@ function openSuddenModal() {
         </div>
         <div class="em-meta">
           <span class="em-bonus">你（${me.emoji} ${esc(me.name)}）本关加成 <b>${describeBonus(game, stat.bonus)}</b></span>
-          <span class="em-stats">${mate ? `队友 ${mate.emoji} ${esc(mate.short)} 成功率 <b>${matePct}%</b> · 两人都立住才算通过` : '组内两人都立住才算通过'}</span>
+          <span class="em-stats">${mate ? `队友 ${mate.emoji} ${esc(mate.short)} 第二投按 TA 自己的加成判定（${describeBonus(game, mateStat.bonus)}）` : '组内两人都立住才算通过'}</span>
           ${gu.btn}
         </div>
       </header>
@@ -1412,7 +1373,7 @@ function openSuddenModal() {
   root.innerHTML = `<div class="sudden-intro">
       <p>限时 3 小时 + 加时 ${OVERTIME} 分钟，仍然没有任何队伍通过第 19 关「扔水瓶」！</p>
       <p>按照赛制进入 <b>秒杀版·扔水瓶</b> 加赛：三队依次上场，<b>组内两人都立住</b> 才算小组通过；没有通过的队伍里，今日进度最靠后的接受染头。</p>
-      <p class="sudden-warn">由你操控的 ${me.emoji} ${esc(me.name)} 先扔一投，随后由队友 ${mate ? `${mate.emoji} ${esc(mate.name)}` : '队友'} 出手——队友那一投按 TA 的属性模拟成功率：<b>${matePct}%</b>。两人都立住才算小组通过。</p>
+      <p class="sudden-warn">组内两人<b>各亲手扔一投</b>：先由你操控的 ${me.emoji} ${esc(me.name)} 出手，立住后轮到队友 ${mate ? `${mate.emoji} ${esc(mate.name)}` : '队友'} 出手（由你代队友按键，判定区按 TA 自己的属性与特长计算）——两人都立住才算小组通过。</p>
       <button class="btn btn-primary btn-huge" id="sudden-go">🍶 开始加赛</button>
     </div>`;
   root.querySelector('#sudden-go').onclick = () => {
@@ -1427,7 +1388,7 @@ function openSuddenModal() {
       rng: Math.random,
       sfx,
       memberNames: [me.short, mate ? mate.short : '队友'],
-      teammateChance: mateChance,
+      bonuses: [stat.bonus, mateStat ? mateStat.bonus : stat.bonus],
       addPenalty() {
         return 0;
       },
@@ -1709,7 +1670,7 @@ function showFinal() {
       <div class="final-you ${isChamp ? 'is-champ' : ''}">
         <div class="fy-label">你的战绩</div>
         <div class="fy-main">${avatarHTML(pChar.id, { size: 'lg', dye: pTeam.dyed })}<div><b>${pChar.emoji} ${pChar.name}</b><span>随「${pTeam.def.name}」出战 · 第 ${pRank} 名 · 共通过 ${pTeam.seasonCleared} 关</span></div></div>
-        <div class="fy-sub">${pMate ? `队友 ${pMate.emoji} ${pMate.name}（双人关后手模拟） · ` : ''}每日通关：${pTeam.dayResults.map((r, i) => `第${i + 1}天 ${r ? r.cleared : 0} 关`).join(' · ')}</div>
+        <div class="fy-sub">${pMate ? `队友 ${pMate.emoji} ${pMate.name}（双人关接力回合） · ` : ''}每日通关：${pTeam.dayResults.map((r, i) => `第${i + 1}天 ${r ? r.cleared : 0} 关`).join(' · ')}</div>
         ${!isChamp ? `<div class="fy-sub">距离通关王「${champ.def.name}」还差 <b>${Math.max(0, champ.seasonCleared - pTeam.seasonCleared)}</b> 关，再来一季试试！</div>` : '<div class="fy-sub">恭喜！你就是这一季的通关王！</div>'}
       </div>
     </div>
