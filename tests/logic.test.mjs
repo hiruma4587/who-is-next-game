@@ -1,10 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { GAMES, GAME_MAP, DAYS, gamesForDay, primaryAttr, TOTAL_GAMES } from '../js/data/games.js';
+import { GAMES, GAME_MAP, DAYS, gamesForDay, primaryAttr, TOTAL_GAMES, isDuo } from '../js/data/games.js';
 import { CHARACTERS, TEAMS, TEAM_MAP, CHARACTER_LIST } from '../js/data/characters.js';
 import { QUIZ_SETS } from '../js/data/quizzes.js';
-import { teamStat, gameStat, applyGrowth, effectiveStats, memberAttr } from '../js/core/stats.js';
+import {
+  teamStat,
+  gameStat,
+  charStat,
+  gameStatForChar,
+  charEffectiveStats,
+  applyGrowth,
+  effectiveStats,
+  memberAttr,
+} from '../js/core/stats.js';
 import {
   Season,
   DayRace,
@@ -13,6 +22,7 @@ import {
   mulberry32,
   formatClock,
   OVERTIME,
+  duoSuccessChance,
 } from '../js/core/race.js';
 
 test('关卡数据：第二季 35 关 + 1 个加赛，按综艺顺序编排', () => {
@@ -183,9 +193,9 @@ test('玩家流程：通关 / 失败罚时 / 放弃 / 拔河 / 成长', () => {
   assert.equal(p.clearedIds.length, 1);
   assert.equal(race.playerGame.id, 2);
   assert.equal(p.failStreak, 0);
-  // 成长：准度 +1（夹纸片主属性为准度）
+  // 成长：只成长玩家操控的角色（准度 +1，夹纸片主属性为准度），队友不吃成长
   assert.equal(p.growth.zhebie.accuracy, 1);
-  assert.equal(p.growth.amazong.accuracy, 1);
+  assert.equal(p.growth.amazong, undefined);
 
   // 放弃第 2 关
   const ok = race.playerGiveUp();
@@ -326,4 +336,156 @@ test('时钟格式化', () => {
   assert.equal(formatClock(180), '03:00:00');
   assert.equal(formatClock(95.5), '01:35:30');
   assert.equal(formatClock(0), '00:00:00');
+});
+
+test('双人关标记：11 个协作关由你上手 + 队友后手模拟，其余关卡亲手操作', () => {
+  const duoIds = GAMES.filter((g) => isDuo(g)).map((g) => g.id);
+  assert.deepEqual(duoIds, [3, 4, 8, 12, 13, 22, 23, 25, 26, 32, 100]);
+  // 拔河、十连猜、加赛之外的单人代表关卡不是双人关
+  assert.equal(isDuo(GAME_MAP[1]), false);
+  assert.equal(isDuo(GAME_MAP[5]), false);
+  assert.equal(isDuo(GAME_MAP[20]), false);
+  assert.equal(isDuo(GAME_MAP[100]), true);
+});
+
+test('选人：只操作一名角色，属性按本人 + 特长 + 羁绊计算', () => {
+  const s = new Season({ playerCharId: 'liyuanjun', rng: mulberry32(3) });
+  assert.equal(s.playerCharId, 'liyuanjun');
+  assert.equal(s.playerTeamId, 'T3');
+  assert.equal(s.teammateId, 'sanmu');
+  assert.equal(s.player.id, 'T3');
+
+  // 任选一名角色都能正确定位队伍与队友
+  for (const [charId, teamId] of [
+    ['daxia', 'T2'],
+    ['yuge', 'T2'],
+    ['zhebie', 'T1'],
+    ['amazong', 'T1'],
+    ['liyuanjun', 'T3'],
+    ['sanmu', 'T3'],
+  ]) {
+    const x = new Season({ playerCharId: charId, rng: mulberry32(1) });
+    assert.equal(x.playerTeamId, teamId);
+    assert.ok(x.teammateId && x.teammateId !== charId);
+    assert.ok(TEAM_MAP[teamId].members.includes(x.teammateId));
+  }
+
+  const mkRuntime = (charId) => {
+    const x = new Season({ playerCharId: charId, rng: mulberry32(9) });
+    return { def: x.player.def, growth: {}, buffs: {}, failStreak: 0, trailing: false, raceElapsed: 100 };
+  };
+  // 力元君：准度 95 × (1 + 暗影射手 0.12 + 一准一神 0.06) = 112.1
+  const lAcc = charStat(mkRuntime('liyuanjun'), 'liyuanjun', 'accuracy');
+  assert.ok(Math.abs(lAcc.value - 112.1) < 0.2, `liyuanjun accuracy = ${lAcc.value}`);
+  assert.ok(lAcc.mults.some((m) => m.label === '暗影射手'));
+  assert.ok(lAcc.mults.some((m) => m.label === '一准一神'));
+  // 大虾：脑力 92 × 规则漏洞 1.12 × 双核大脑 1.06
+  const dBrain = charStat(mkRuntime('daxia'), 'daxia', 'brain');
+  assert.ok(dBrain.value > 105, `daxia brain = ${dBrain.value}`);
+  // 三木：垫底时全属性 +15%
+  const sanmuRt = mkRuntime('sanmu');
+  const calm = charStat(sanmuRt, 'sanmu', 'stamina').value;
+  sanmuRt.trailing = true;
+  const trailing = charStat(sanmuRt, 'sanmu', 'stamina').value;
+  assert.ok(Math.abs(trailing / calm - 1.15) < 0.01);
+  // 啊吗粽：前 60 分钟 +8%
+  const aRt = mkRuntime('amazong');
+  aRt.raceElapsed = 10;
+  const early = charStat(aRt, 'amazong', 'accuracy').value;
+  aRt.raceElapsed = 61;
+  const late = charStat(aRt, 'amazong', 'accuracy').value;
+  assert.ok(Math.abs(early / late - 1.08) < 0.01);
+  // 雨哥：运气关连败加成
+  const yRt = mkRuntime('yuge');
+  const y0 = charStat(yRt, 'yuge', 'luck').value;
+  yRt.failStreak = 3;
+  const y3 = charStat(yRt, 'yuge', 'luck').value;
+  assert.ok(Math.abs(y3 / y0 - 1.36) < 0.01);
+
+  // 本关属性 / 生效面板
+  const st = gameStatForChar(mkRuntime('daxia'), 'daxia', GAME_MAP[4]);
+  assert.equal(st.primary, 'brain');
+  assert.ok(st.bonus > 1);
+  assert.equal(Object.keys(charEffectiveStats(mkRuntime('daxia'), 'daxia')).length, 4);
+
+  // 成长只给指定角色
+  const rt = mkRuntime('daxia');
+  applyGrowth(rt, GAME_MAP[1], 1, 'daxia');
+  assert.equal(rt.growth.daxia.accuracy, 1);
+  assert.equal(rt.growth.yuge, undefined);
+});
+
+test('双人关：你先亲手完成自己的部分，队友后手按属性模拟成功率', () => {
+  assert.ok(duoSuccessChance(80, 1) > duoSuccessChance(50, 1));
+  assert.ok(duoSuccessChance(50, 2) < duoSuccessChance(50, 1));
+  assert.ok(duoSuccessChance(999, 1) <= 0.94);
+  assert.ok(duoSuccessChance(-999, 3) >= 0.12);
+
+  const season = new Season({ playerCharId: 'daxia', rng: mulberry32(21) });
+  const race = season.startDay(0);
+  const p = race.player;
+  const mate = race.player.teammateId;
+  assert.equal(mate, 'yuge');
+  assert.equal(race.player.playerCharId, 'daxia');
+
+  // 通过第 1、2 关后进入第 3 关「吹气球」（双人关，体力）
+  assert.equal(isDuo(race.playerGame), false);
+  race.playerClearCurrent();
+  race.playerClearCurrent();
+  assert.equal(race.playerGame.id, 3);
+  const info = race.duoInfo();
+  assert.ok(info);
+  assert.equal(info.mateId, 'yuge');
+  assert.equal(info.game.id, 3);
+  const expectChance = duoSuccessChance(gameStatForChar(p, 'yuge', GAME_MAP[3]).value, 1);
+  assert.ok(Math.abs(info.chance - expectChance) < 1e-9);
+  assert.ok(info.chance > 0 && info.chance < 1);
+
+  // 强制失败：罚时、不推进、不成长队友
+  race.rng = () => 0.999;
+  const beforeTime = p.timeLeft;
+  const failOut = race.playerDuoAttempt(4);
+  assert.equal(failOut.success, false);
+  // 大虾规则漏洞：当天第一次失败免罚
+  assert.equal(failOut.fail.free, true);
+  assert.equal(p.timeLeft, beforeTime);
+  // 第二次失败正常罚时
+  const failOut2 = race.playerDuoAttempt(4);
+  assert.equal(failOut2.success, false);
+  assert.equal(failOut2.fail.penalty, 4);
+  assert.equal(p.timeLeft, beforeTime - 4);
+  assert.equal(p.growth.yuge, undefined);
+  assert.equal(p.idx, 2);
+
+  // 强制队友后手成功：推进到第 4 关，你与队友各成长主属性（体力 +1）
+  race.rng = () => 0;
+  const okOut = race.playerDuoAttempt(4);
+  assert.equal(okOut.success, true);
+  assert.equal(okOut.cleared.mateId, 'yuge');
+  assert.equal(okOut.cleared.playerGrowthAttr, 'stamina');
+  assert.equal(p.growth.yuge.stamina, 1);
+  // 前两关单人关成长大虾本人（准度、运气各 +1），本次双人关大虾与雨哥体力各 +1
+  assert.deepEqual(p.growth.daxia, { stamina: 1, accuracy: 1, brain: 0, luck: 1 });
+  assert.equal(p.idx, 3);
+  assert.equal(race.playerGame.id, 4);
+
+  // 加赛里队友那一投的成功率随队友属性变化
+  const c1 = race.teammateChanceFor(GAME_MAP[100]);
+  assert.ok(c1 >= 0.12 && c1 <= 0.94);
+  const s2 = new Season({ playerCharId: 'liyuanjun', rng: mulberry32(22) });
+  const r2 = s2.startDay(1);
+  const c2 = r2.teammateChanceFor(GAME_MAP[100]);
+  assert.ok(c2 >= 0.12 && c2 <= 0.94);
+  assert.notEqual(c1, c2);
+});
+
+test('在场的神：只有操控三木时才有每天首次 15% 直接通关', () => {
+  const s = new Season({ playerCharId: 'daxia', rng: mulberry32(31) });
+  const r = s.startDay(0);
+  assert.equal(r.rollPresent(), false);
+  const s2 = new Season({ playerCharId: 'sanmu', rng: () => 0.01 });
+  const r2 = s2.startDay(0);
+  assert.equal(r2.rollPresent(), true);
+  // 每天只触发一次判定
+  assert.equal(r2.rollPresent(), false);
 });

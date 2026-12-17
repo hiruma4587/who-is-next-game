@@ -31,6 +31,8 @@ export const DAYS = [
 
 // cat: 关卡类型标签；attrs: 属性权重（和为 1）；diff: 难度（影响耗时与罚时）
 // engine 对应 js/minigames/ 下的玩法引擎；cfg 为各引擎参数。
+// duo: true 表示双人协作关——玩家只操作一名角色，这类关卡由未操控的队友按自身属性/特长自动模拟成功率；
+// 其余关卡（含拔河、十连猜、加赛）由玩家亲手完成。
 export const GAMES = [
   // ───────────── 第一天 ─────────────
   {
@@ -48,14 +50,14 @@ export const GAMES = [
     cfg: { mode: 'dice3six', baseP: 0.05, pGain: 0.30, rollPenalty: 1.5 },
   },
   {
-    id: 3, day: 1, name: '吹气球', cat: '体力', engine: 'mash', diff: 1,
+    id: 3, day: 1, name: '吹气球', cat: '体力', engine: 'mash', diff: 1, duo: true,
     attrs: { stamina: 1 }, bonusLabel: '每只气球所需吹气次数',
     rule: '两人合计吹爆 5 个气球。',
     result: '莉莉三木组吹到超时',
     cfg: { targets: 5, baseClicks: 12, clickGain: 6, icon: '🎈', unit: '气球', verb: '吹气', burst: '💥' },
   },
   {
-    id: 4, day: 1, name: '爱莲说', cat: '脑力', engine: 'quiz', diff: 2,
+    id: 4, day: 1, name: '爱莲说', cat: '脑力', engine: 'quiz', diff: 2, duo: true,
     attrs: { brain: 1 }, bonusLabel: '排除错误选项',
     rule: '一组成员一字不落地背诵《爱莲说》全文，组内背诵内容分配方式不作限制。',
     result: '大虾、雨哥轻松过关',
@@ -81,7 +83,7 @@ export const GAMES = [
     cfg: { cycle: 0.9, baseZone: 8, zoneGain: 15, rounds: 2, missLimit: 4, marker: '🎯', target: '🔴', prompt: '6 支飞镖内命中红心 2 次！', roundLabel: '命中红心' },
   },
   {
-    id: 8, day: 1, name: '呼啦圈', cat: '准度', engine: 'rhythm', diff: 2,
+    id: 8, day: 1, name: '呼啦圈', cat: '准度', engine: 'rhythm', diff: 2, duo: true,
     attrs: { accuracy: 0.6, stamina: 0.4 }, bonusLabel: '节奏判定区',
     rule: '用脖子转呼啦圈，连续 10 个不能断，组内两人皆需完成。',
     cfg: { hits: 10, cycle: 1.0, baseZone: 13, zoneGain: 17, marker: '⭕', target: '💫', prompt: '跟着节奏连续转 10 个，不能断！' },
@@ -109,14 +111,14 @@ export const GAMES = [
     cfg: { hits: 15, cycle: 0.78, baseZone: 12, zoneGain: 14, marker: '🏓', target: '⚪', prompt: '连颠 15 下，稳住别掉！' },
   },
   {
-    id: 12, day: 2, name: '踢毽子', cat: '体力', engine: 'rhythm', diff: 2,
+    id: 12, day: 2, name: '踢毽子', cat: '体力', engine: 'rhythm', diff: 2, duo: true,
     attrs: { stamina: 0.6, accuracy: 0.4 }, bonusLabel: '节奏判定区',
     rule: '两人互相踢毽子 5 个来回，共 10 次。',
     result: '莉莉三木组放弃，罚时 30 分钟',
     cfg: { hits: 10, cycle: 0.95, baseZone: 12, zoneGain: 15, marker: '🪶', target: '👟', prompt: '你一脚我一脚，连续 10 次！' },
   },
   {
-    id: 13, day: 2, name: '套圈儿', cat: '准度', engine: 'timing', diff: 1,
+    id: 13, day: 2, name: '套圈儿', cat: '准度', engine: 'timing', diff: 1, duo: true,
     attrs: { accuracy: 0.9, luck: 0.1 }, bonusLabel: '套中判定区',
     rule: '组内两人隔开一定距离，一人投掷呼啦圈套中队友即为通关。',
     cfg: { cycle: 1.15, baseZone: 9, zoneGain: 15, marker: '⭕', target: '🙋', prompt: '按下按钮，把呼啦圈套到队友身上！' },
@@ -178,13 +180,13 @@ export const GAMES = [
     cfg: { cycle: 1.05, baseZone: 9, zoneGain: 15, marker: '🃏', target: '🏗️', prompt: '屏住呼吸，把牌稳稳叠上去！' },
   },
   {
-    id: 22, day: 3, name: '转到你', cat: '运气', engine: 'wheel', diff: 2,
+    id: 22, day: 3, name: '转到你', cat: '运气', engine: 'wheel', diff: 2, duo: true,
     attrs: { luck: 0.6, accuracy: 0.4 }, bonusLabel: '纸片宽度（判定区）',
     rule: '成员在大圆桌的非旋转面放置纸片，裁判旋转贴有箭头的玻璃旋转面；旋转停止时箭头留在纸片宽度内即为通关，组内 2 人皆需完成。',
     cfg: { rounds: 2, baseZone: 14, zoneGain: 26, cycle: 1.25 },
   },
   {
-    id: 23, day: 3, name: '碰撞球', cat: '准度', engine: 'timing', diff: 2,
+    id: 23, day: 3, name: '碰撞球', cat: '准度', engine: 'timing', diff: 2, duo: true,
     attrs: { accuracy: 1 }, bonusLabel: '击中判定区',
     rule: '两人间隔 3m，一人上抛乒乓球，另一人投掷乒乓球在空中击中该球即为通关。',
     cfg: { cycle: 1.15, baseZone: 8, zoneGain: 15, marker: '🏓', target: '⚪', prompt: '两球在空中相遇！抓住这一瞬！' },
@@ -198,14 +200,14 @@ export const GAMES = [
     cfg: { cells: 25, tries: 4, missPenalty: 0.8 },
   },
   {
-    id: 25, day: 3, name: '你画我猜', cat: '脑力', engine: 'quiz', diff: 2,
+    id: 25, day: 3, name: '你画我猜', cat: '脑力', engine: 'quiz', diff: 2, duo: true,
     attrs: { brain: 1 }, bonusLabel: '排除错误选项',
     rule: '同组一人画裁判给定的词、一人猜，作画者不能用语言、肢体动作，猜中即通关。',
     result: '名场面答案：波涛汹涌',
     cfg: { set: 'drawguess' },
   },
   {
-    id: 26, day: 3, name: '猜点数', cat: '运气', engine: 'chance', diff: 2,
+    id: 26, day: 3, name: '猜点数', cat: '运气', engine: 'chance', diff: 2, duo: true,
     attrs: { luck: 1 }, bonusLabel: '猜中概率',
     rule: '每个骰盅有 3 个骰子，组内两人连续猜对各自骰子点数总和即可通关。',
     note: '网页版：猜大小（大 11-18 / 小 3-10）',
@@ -246,7 +248,7 @@ export const GAMES = [
     cfg: { cycle: 1.25, baseZone: 9, zoneGain: 16, marker: '🥤', target: '💧', prompt: '控制好气息，把杯子吹进装水杯里！' },
   },
   {
-    id: 32, day: 4, name: '连连看', cat: '脑力', engine: 'memory', diff: 3,
+    id: 32, day: 4, name: '连连看', cat: '脑力', engine: 'memory', diff: 3, duo: true,
     attrs: { brain: 1 }, bonusLabel: '记忆预览时长',
     rule: '组内两人将 26 张牌（A～K 各 2 张）按照 A～K 对应的顺序翻开。',
     result: '力元君&三木停留在此关',
@@ -275,7 +277,7 @@ export const GAMES = [
 
   // ───────────── 加赛（第二天限时无人通过第 19 关时触发） ─────────────
   {
-    id: 100, day: 2, name: '秒杀版·扔水瓶', cat: '加赛', engine: 'sudden', diff: 2, helper: true, special: 'sudden',
+    id: 100, day: 2, name: '秒杀版·扔水瓶', cat: '加赛', engine: 'sudden', diff: 2, helper: true, special: 'sudden', duo: true,
     attrs: { accuracy: 0.6, luck: 0.4 }, bonusLabel: '立住判定区',
     rule: '6 人按次序轮流扔水瓶，每人一次；组内两人都完成即小组通过，最后未通过的小组接受当天惩罚。',
     result: '啊吗粽、哲别、三木、大虾、莉莉完成，雨哥未完成 → 雨虾染头',
@@ -299,6 +301,10 @@ export function dayConfig(day) {
 
 export function primaryAttr(game) {
   return Object.entries(game.attrs).sort((a, b) => b[1] - a[1])[0][0];
+}
+
+export function isDuo(game) {
+  return !!(game && game.duo);
 }
 
 export function attrWeightsText(game) {
