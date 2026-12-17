@@ -208,7 +208,7 @@ function openHowTo() {
           <li>共 4 天，每天限时 <b>3 小时</b>（网页版 1 秒 ≈ ${MIN_PER_SEC} 游戏分钟，一天约现实 ${REAL_DAY_MIN} 分钟），按综艺原顺序逐关闯关，先过完全部关卡者领先。</li>
           <li><b>单人关</b>（大多数关卡，含拔河、十连猜、加赛第一投）：由你亲手操作，判定区宽度、成功率、容错都按<b>你操控的角色</b>的属性、特长与队伍羁绊计算。</li>
           <li><b>双人关</b>（吹气球、爱莲说、呼啦圈、踢毽子、套圈儿、转到你、碰撞球、你画我猜、猜点数、连连看，以及加赛里队友的那一投）：<b>你的部分照样由你亲手操作</b>；你完成后由队友按 TA 自身的属性与特长模拟后手成功率，<b>两人都过关才算通过</b>。通过后你与队友的主属性各 +1。</li>
-          <li>每队每天有 <b>1 次「放弃」</b>：选择关卡时或小游戏进行中都可以点「🏳️ 放弃本关」，直接跳过当前关，罚时 +${GIVE_UP_COST} 分钟，不计通关。</li>
+          <li>每队每天有 <b>1 次「放弃」</b>：选择关卡时或小游戏进行中都可以点「🏳️ 放弃本关」，<b>只跳过当前这一关</b>（不计通关），后续关卡照常继续；罚时 +${GIVE_UP_COST} 分钟，每个比赛日重置 1 次。</li>
           <li>每天结算时进度最后一名接受 <b>半头染发</b>（玩家垫底可自选颜色），次日全属性 +5「知耻后勇」。</li>
           <li>四天结束，通关总数最多的队伍就是 <b>通关王（素材王）</b>。</li>
         </ul>
@@ -359,7 +359,7 @@ function showDayIntro() {
   const specials = [];
   specials.push(`⏱️ 限时 ${DAY_LIMIT} 分钟（网页版 1 秒 ≈ ${MIN_PER_SEC} 分钟，约现实 ${REAL_DAY_MIN} 分钟），按顺序闯关，先过完全部关卡者领先。`);
   specials.push(`👤 所有关卡都由你亲手操作；🤝 双人关你完成自己的部分后，由队友${mate ? ` ${mate.emoji} ${mate.name}` : ''}按 TA 的属性模拟后手成功率，两人都过关才算通过。`);
-  specials.push(`🏳️ 每队每天 1 次「放弃」：选关时或小游戏进行中都能放弃当前关，罚时 +${GIVE_UP_COST} 分钟；今天最后一名要接受「半头染发」。`);
+  specials.push(`🏳️ 每队每天 1 次「放弃」：选关时或小游戏进行中都能放弃当前关——只跳过这一关、后续照常继续，罚时 +${GIVE_UP_COST} 分钟；今天最后一名要接受「半头染发」。`);
   if (race.dayNumber === 1) specials.push('💪 第 5 关「拔河」：按到达顺序两两对阵，一局定胜负，败者罚时 +30 分钟；通过拔河节点即计入通关，拔河由你亲自上阵。');
   if (race.dayNumber === 2) specials.push('⏰ 特殊赛制：3 小时到若无人通过第 17 关「钓鱼」→ 全体加时 30 分钟；加时后仍无人通过第 19 关「扔水瓶」→ 触发「秒杀版·扔水瓶」加赛（你扔第一投，队友那一投按属性模拟）。');
   if (race.dayNumber === 3) specials.push('🤝 第 20 关「十连猜」：你过关后，运气最高的对手会进行对抗判定，失败罚时 +30 分钟。');
@@ -413,7 +413,7 @@ function renderRace() {
       <div class="race-actions">
         <button class="btn btn-ghost btn-sm" id="btn-mute" title="音效开关">${state.muted ? '🔇 静音' : '🔊 音效'}</button>
         <button class="btn btn-danger btn-sm" id="btn-giveup">🏳️ 放弃本关 (+${GIVE_UP_COST}′)</button>
-        <button class="btn btn-ghost btn-sm" id="btn-ff">⏩ 快进到结算</button>
+        <button class="btn btn-ghost btn-sm" id="btn-ff" title="跳过今天剩余关卡，直接进入今日结算">⏩ 快进到结算</button>
       </div>
     </header>
     <main class="race-grid">
@@ -784,7 +784,7 @@ function gameGiveUpUi(p, game) {
   return giveUpUiHTML({
     btnLabel: p.gaveUpUsed ? '🏳️ 已用掉放弃' : `🏳️ 放弃本关 (+${GIVE_UP_COST}′)`,
     disabled: p.gaveUpUsed,
-    confirmText: `🏳️ 放弃第 ${game.id} 关「${esc(game.name)}」？直接跳过、不计通关，罚时 <b>+${GIVE_UP_COST} 分钟</b>。`,
+    confirmText: `🏳️ 放弃第 ${game.id} 关「${esc(game.name)}」？只跳过当前这一关（不计通关），后续关卡照常继续；罚时 <b>+${GIVE_UP_COST} 分钟</b>。`,
     yesLabel: `确认放弃 (+${GIVE_UP_COST}′)`,
     noLabel: '继续挑战',
   });
@@ -921,7 +921,7 @@ function presentDuoFail(game, out, mate, pct) {
     return;
   }
   const penLine = r.free ? '🦐 徐大虾「规则漏洞」发动：本次失败不罚时！' : `⏱️ 罚时 +${r.penalty} 分钟`;
-  const remain = p.gaveUpUsed ? '今天已经用过「放弃」机会了，只能再来一次。' : `也可以放弃本关：直接跳过，罚时 +${GIVE_UP_COST} 分钟。`;
+  const remain = p.gaveUpUsed ? '今天已经用过「放弃」机会了，只能再来一次。' : `也可以放弃本关：只跳过这一关、后续照常继续，罚时 +${GIVE_UP_COST} 分钟。`;
   const buttons = [{ id: 'rb-retry', label: '🔁 再来一次', cls: 'btn-primary btn-big' }];
   if (!p.gaveUpUsed) buttons.push({ id: 'rb-giveup', label: `🏳️ 放弃本关 (+${GIVE_UP_COST}′)`, cls: 'btn-danger' });
   showAttemptResult('lose', {
@@ -1105,7 +1105,7 @@ function handleFailFromEngine(game, res) {
     return;
   }
   const penLine = r.free ? '🦐 徐大虾「规则漏洞」发动：本次失败不罚时！' : `⏱️ 罚时 +${r.penalty} 分钟`;
-  const remain = p.gaveUpUsed ? '今天已经用过「放弃」机会了，只能再来一次。' : `也可以放弃本关：直接跳过，罚时 +${GIVE_UP_COST} 分钟。`;
+  const remain = p.gaveUpUsed ? '今天已经用过「放弃」机会了，只能再来一次。' : `也可以放弃本关：只跳过这一关、后续照常继续，罚时 +${GIVE_UP_COST} 分钟。`;
   const buttons = [{ id: 'rb-retry', label: '🔁 再来一次', cls: 'btn-primary btn-big' }];
   if (!p.gaveUpUsed) buttons.push({ id: 'rb-giveup', label: `🏳️ 放弃本关 (+${GIVE_UP_COST}′)`, cls: 'btn-danger' });
   showAttemptResult('lose', {
@@ -1187,7 +1187,7 @@ function confirmGiveUp() {
     html: `<div class="confirm-box">
       <div class="rb-emoji">🏳️</div>
       <h3>放弃第 ${game.id} 关「${game.name}」？</h3>
-      <p>直接跳过这一关（不计通关），全队罚时 <b>+${GIVE_UP_COST} 分钟</b>。每队每天只有 1 次放弃机会。</p>
+      <p><b>只跳过当前这一关</b>（不计通关），后续关卡照常继续；全队罚时 <b>+${GIVE_UP_COST} 分钟</b>。每队每天只有 1 次放弃机会。</p>
       <div class="rb-actions">
         <button class="btn btn-danger btn-big" id="cf-yes">确认放弃 (+${GIVE_UP_COST}′)</button>
         <button class="btn btn-ghost" id="cf-no">再想想</button>
@@ -1205,6 +1205,7 @@ function confirmGiveUp() {
 function doGiveUp() {
   const race = state.race;
   if (!race || race.ended) return;
+  const skipped = race.playerGame;
   const ok = race.playerGiveUp();
   if (!ok) {
     toast('现在无法放弃', 'warn');
@@ -1213,7 +1214,11 @@ function doGiveUp() {
     return;
   }
   sfx('penalty');
-  toast(`🏳️ 已放弃本关，罚时 +${GIVE_UP_COST} 分钟`, 'warn');
+  const next = race.playerGame;
+  const tail = race.ended || !next
+    ? '今天已没有更多关卡'
+    : `下一关：第 ${next.id} 关「${esc(next.name)}」照常继续`;
+  toast(`🏳️ 已跳过第 ${skipped.id} 关「${esc(skipped.name)}」，罚时 +${GIVE_UP_COST} 分钟 · ${tail}`, 'warn', 3600);
   closeModal(true);
   if (race.ended) onRaceEnded();
   else afterModalClosed();
@@ -1233,7 +1238,7 @@ function confirmFastForward() {
     html: `<div class="confirm-box">
       <div class="rb-emoji">⏩</div>
       <h3>快进到今日结算？</h3>
-      <p>剩余时间会直接流逝：<b>你还没通过的关卡将不再计分</b>，其他队伍按模拟结果跑完剩下的赛程。</p>
+      <p>剩余时间会直接流逝：<b>你今天还没通过的关卡将全部跳过、不再计分</b>（与「放弃本关」不同，这是结束今天剩余赛程），其他队伍按模拟结果跑完剩下的赛程。</p>
       <div class="rb-actions">
         <button class="btn btn-primary btn-big" id="ff-yes">确认快进</button>
         <button class="btn btn-ghost" id="ff-no">继续比赛</button>
