@@ -23,6 +23,25 @@ export function memberAttr(memberId, attr, teamRuntime) {
   return { value: clamp(v, 0, 100), notes };
 }
 
+// 单名角色在某项属性上吃到的特长 / 临场百分比加成
+export function passiveMults(charId, attrKey, teamRuntime) {
+  const key = CHARACTERS[charId].passive.key;
+  const mults = [];
+  if (key === 'bug' && attrKey === 'brain') mults.push({ label: '规则漏洞', mult: 0.12 });
+  if (key === 'shadow' && attrKey === 'accuracy') mults.push({ label: '暗影射手', mult: 0.12 });
+  if (key === 'sasa' && attrKey === 'stamina') mults.push({ label: '撒撒的', mult: 0.12 });
+  if (key === 'normal' && attrKey === 'luck' && (teamRuntime.failStreak || 0) > 0) {
+    mults.push({ label: '正态分布', mult: Math.min(3, teamRuntime.failStreak) * 0.12 });
+  }
+  if (key === 'kaitian' && (teamRuntime.raceElapsed ?? 0) < 60) {
+    mults.push({ label: '开天辟地·开局', mult: 0.08 });
+  }
+  if (key === 'present' && teamRuntime.trailing) {
+    mults.push({ label: '在场的神·逆风', mult: 0.15 });
+  }
+  return mults;
+}
+
 // 全队在某项属性上的“生效值”：62% 由队内最高者 carry + 38% 队友兜底，再乘上特长/羁绊/临场 Buff
 export function teamStat(teamRuntime, attrKey) {
   const def = teamRuntime.def;
@@ -34,21 +53,7 @@ export function teamStat(teamRuntime, attrKey) {
   const raw = 0.62 * hi + 0.38 * lo;
 
   const mults = [];
-  for (const m of def.members) {
-    const key = CHARACTERS[m].passive.key;
-    if (key === 'bug' && attrKey === 'brain') mults.push({ label: '规则漏洞', mult: 0.12 });
-    if (key === 'shadow' && attrKey === 'accuracy') mults.push({ label: '暗影射手', mult: 0.12 });
-    if (key === 'sasa' && attrKey === 'stamina') mults.push({ label: '撒撒的', mult: 0.12 });
-    if (key === 'normal' && attrKey === 'luck' && (teamRuntime.failStreak || 0) > 0) {
-      mults.push({ label: '正态分布', mult: Math.min(3, teamRuntime.failStreak) * 0.12 });
-    }
-    if (key === 'kaitian' && (teamRuntime.raceElapsed ?? 0) < 60) {
-      mults.push({ label: '开天辟地·开局', mult: 0.08 });
-    }
-    if (key === 'present' && teamRuntime.trailing) {
-      mults.push({ label: '在场的神·逆风', mult: 0.15 });
-    }
-  }
+  for (const m of def.members) mults.push(...passiveMults(m, attrKey, teamRuntime));
   const syn = def.synergy;
   if (syn && syn.key === attrKey) mults.push({ label: syn.name, mult: syn.mult });
 
@@ -61,6 +66,23 @@ export function teamStat(teamRuntime, attrKey) {
     mults,
     bonus: clamp((value - 50) / 50, -0.15, 1.25),
     members: { [a]: Math.round(av * 10) / 10, [b]: Math.round(bv * 10) / 10 },
+  };
+}
+
+// 玩家操控的单个角色（或后手队友）的生效属性：本人数值 × 本人特长 × 队伍羁绊
+export function charStat(teamRuntime, charId, attrKey) {
+  const raw = memberAttr(charId, attrKey, teamRuntime).value;
+  const mults = [...passiveMults(charId, attrKey, teamRuntime)];
+  const syn = teamRuntime.def.synergy;
+  if (syn && syn.key === attrKey) mults.push({ label: syn.name, mult: syn.mult });
+  const multTotal = mults.reduce((s, m) => s + m.mult, 0);
+  const value = raw * (1 + multTotal);
+  return {
+    attr: attrKey,
+    raw: Math.round(raw * 10) / 10,
+    value: Math.round(value * 10) / 10,
+    mults,
+    bonus: clamp((value - 50) / 50, -0.15, 1.25),
   };
 }
 
@@ -84,10 +106,33 @@ export function gameStat(teamRuntime, game) {
   };
 }
 
-// 过关成长：每个成员的主属性 +amount（首页展示为“属性在游戏过程中成长”）
-export function applyGrowth(teamRuntime, game, amount = 1) {
+// 单个角色在某关的生效属性（玩家亲手操作的关卡、以及双人关里队友后手判定都用它）
+export function gameStatForChar(teamRuntime, charId, game) {
+  const parts = [];
+  let weighted = 0;
+  for (const [k, w] of Object.entries(game.attrs)) {
+    const st = charStat(teamRuntime, charId, k);
+    weighted += st.value * w;
+    parts.push({ ...st, weight: w });
+  }
+  const primary = primaryAttr(game);
+  const bonus = clamp((weighted - 50) / 50, -0.15, 1.25);
+  return {
+    charId,
+    value: Math.round(weighted * 10) / 10,
+    bonus,
+    parts,
+    primary,
+    primaryStat: parts.find((p) => p.attr === primary),
+  };
+}
+
+// 过关成长：主属性 +amount。onlyId 指定时只成长该角色；不指定则队内全员成长（AI 队伍用）
+export function applyGrowth(teamRuntime, game, amount = 1, onlyId = null) {
   const attr = primaryAttr(game);
-  for (const m of teamRuntime.def.members) {
+  const ids = onlyId ? [onlyId] : teamRuntime.def.members;
+  for (const m of ids) {
+    if (!CHARACTERS[m]) continue;
     if (!teamRuntime.growth[m]) teamRuntime.growth[m] = { stamina: 0, accuracy: 0, brain: 0, luck: 0 };
     teamRuntime.growth[m][attr] = Math.min(40, teamRuntime.growth[m][attr] + amount);
   }
@@ -98,6 +143,15 @@ export function effectiveStats(teamRuntime) {
   const out = {};
   for (const a of ATTRS) {
     const st = teamStat(teamRuntime, a.key);
+    out[a.key] = { value: Math.round(st.value), raw: Math.round(st.raw), mults: st.mults };
+  }
+  return out;
+}
+
+export function charEffectiveStats(teamRuntime, charId) {
+  const out = {};
+  for (const a of ATTRS) {
+    const st = charStat(teamRuntime, charId, a.key);
     out[a.key] = { value: Math.round(st.value), raw: Math.round(st.raw), mults: st.mults };
   }
   return out;

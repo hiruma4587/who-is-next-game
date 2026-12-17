@@ -99,11 +99,14 @@ export function tug(game, ctx) {
 }
 
 // ───────────── 秒杀版·扔水瓶 ─────────────
+// 玩家亲手扔第一投；若传入 ctx.teammateChance，队友那一投按该成功率自动模拟（双人关规则）
 export function sudden(game, ctx) {
   const cfg = game.cfg || {};
   const cycle = cfg.cycle || 1.0;
   const zone = zonePct(cfg.baseZone ?? 7, cfg.zoneGain ?? 16, ctx.bonus);
   const members = ctx.memberNames && ctx.memberNames.length === 2 ? ctx.memberNames : ['队员 1', '队员 2'];
+  const autoMate = typeof ctx.teammateChance === 'number';
+  const mateChance = clamp(ctx.teammateChance ?? 0, 0, 1);
 
   let alive = true;
   let raf = 0;
@@ -129,9 +132,12 @@ export function sudden(game, ctx) {
   function render() {
     pips.innerHTML = '';
     members.forEach((name, i) => {
-      pips.append(h('span', { class: 'pip' + (i < round ? ' on' : i === round ? ' cur' : '') }, `${i < round ? '✅' : '🍶'} ${name}`));
+      const icon = i < round ? '✅' : autoMate && i === 1 && round === 1 ? '⏳' : '🍶';
+      pips.append(h('span', { class: 'pip' + (i < round ? ' on' : i === round ? ' cur' : '') }, `${icon} ${name}`));
     });
-    info.textContent = `组内两人都立住才通过 · 每人只有一次机会 · 判定区宽度 ${zone.toFixed(0)}%`;
+    info.textContent = autoMate
+      ? `你（${members[0]}）亲手扔一投；队友 ${members[1]} 自动出手，成功率 ${Math.round(mateChance * 100)}%（按队友属性模拟）· 两人都立住才通过`
+      : `组内两人都立住才通过 · 每人只有一次机会 · 判定区宽度 ${zone.toFixed(0)}%`;
   }
   render();
 
@@ -160,6 +166,28 @@ export function sudden(game, ctx) {
         settle = setTimeout(() => {
           if (alive) ctx.finish({ success: true, detail: `${members.join('、')} 都立住了！小组通过` });
         }, 400);
+      } else if (autoMate && round === members.length - 1) {
+        // 队友一投：按成功率自动判定
+        settle = setTimeout(() => {
+          if (!alive) return;
+          if (ctx.rng() < mateChance) {
+            round = members.length;
+            track.flash('hit');
+            ctx.sfx('hit');
+            render();
+            root.classList.add('won');
+            settle = setTimeout(() => {
+              if (alive) ctx.finish({ success: true, detail: `${members.join('、')} 都立住了！小组通过` });
+            }, 400);
+          } else {
+            track.flash('miss');
+            ctx.sfx('miss');
+            root.classList.add('lost');
+            settle = setTimeout(() => {
+              if (alive) ctx.finish({ success: false, detail: `${members[1]} 没立住… 小组未通过` });
+            }, 550);
+          }
+        }, 850);
       } else {
         settle = setTimeout(() => {
           if (!alive) return;
