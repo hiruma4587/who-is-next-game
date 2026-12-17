@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { GAMES, GAME_MAP, DAYS, gamesForDay, primaryAttr, TOTAL_GAMES, isDuo, isCoop, roundGame } from '../js/data/games.js';
+import { PERFECT_RATIO, judgeTier, perfectRefund, driftZone, driftCycle, quotaLeft, quotaFailed } from '../js/minigames/util.js';
 import { shuffle } from '../js/ui/dom.js';
 import { CHARACTERS, TEAMS, TEAM_MAP, CHARACTER_LIST } from '../js/data/characters.js';
 import { QUIZ_SETS } from '../js/data/quizzes.js';
@@ -535,4 +536,122 @@ test('在场的神：只有操控三木时才有每天首次 15% 直接通关', 
   assert.equal(r2.rollPresent(), true);
   // 每天只触发一次判定
   assert.equal(r2.rollPresent(), false);
+});
+
+test('判定分档：完美区 / 普通区 / 失手，支持偏移中心', () => {
+  const z = { width: 20, center: 50 };
+  assert.equal(PERFECT_RATIO, 0.55);
+  assert.equal(judgeTier(50, z), 'perfect');
+  // 完美区半宽 = 10 * 0.55 = 5.5
+  assert.equal(judgeTier(50 + 5.4, z), 'perfect');
+  assert.equal(judgeTier(50 - 5.6, z), 'good');
+  assert.equal(judgeTier(50 + 9.9, z), 'good');
+  assert.equal(judgeTier(50 + 10.2, z), 'miss');
+  // 偏移中心（状态累积型判定区偏移后仍按新中心判定）
+  assert.equal(judgeTier(69, { width: 20, center: 70 }), 'perfect');
+  assert.equal(judgeTier(62, { width: 20, center: 70 }), 'good');
+  assert.equal(judgeTier(59, { width: 20, center: 70 }), 'miss');
+  // perfectRatio 可配为 0（整区都是普通命中）
+  assert.equal(judgeTier(50, { width: 20, center: 50, perfectRatio: 0 }), 'good');
+});
+
+test('完美回补：每 3 次完美 +1 分钟，全程完美再 +1，封顶 3 分钟', () => {
+  assert.equal(perfectRefund(0, 0), 0);
+  assert.equal(perfectRefund(1, 1), 1);
+  assert.equal(perfectRefund(2, 2), 1);
+  assert.equal(perfectRefund(2, 0), 0);
+  assert.equal(perfectRefund(3, 5), 1);
+  assert.equal(perfectRefund(4, 10), 1);
+  assert.equal(perfectRefund(5, 5), 2);
+  assert.equal(perfectRefund(9, 10), 3);
+  assert.equal(perfectRefund(10, 10), 3);
+  assert.equal(perfectRefund(12, 12), 3);
+  assert.equal(perfectRefund(-3, 5), 0);
+});
+
+test('失败机制：资源配额与状态累积的纯逻辑', () => {
+  // 资源配额：6 次机会内需命中 2 次
+  assert.equal(quotaLeft({ hits: 0, misses: 0, tries: 6 }), 6);
+  assert.equal(quotaLeft({ hits: 1, misses: 3, tries: 6 }), 2);
+  assert.equal(quotaFailed({ hits: 1, misses: 4, rounds: 2, tries: 6 }), false);
+  assert.equal(quotaFailed({ hits: 1, misses: 5, rounds: 2, tries: 6 }), true);
+  assert.equal(quotaFailed({ hits: 2, misses: 4, rounds: 2, tries: 6 }), false, '已达成目标次数不算失败');
+  assert.equal(quotaFailed({ hits: 0, misses: 0, rounds: 1, tries: Infinity }), false, '无次数上限时不会失败');
+
+  // 状态累积：失手越多判定区越窄、摆动越快，但都有下限
+  assert.equal(driftZone(20, 0), 20);
+  assert.ok(driftZone(20, 1) < 20 && driftZone(20, 2) < driftZone(20, 1));
+  assert.ok(Math.abs(driftZone(20, 1) / 20 - 0.86) < 1e-9);
+  assert.equal(driftZone(20, 99), 4);
+  assert.equal(driftCycle(1, 0), 1);
+  assert.ok(driftCycle(1, 1) < 1);
+  assert.ok(Math.abs(driftCycle(1, 2) - 0.88) < 1e-9);
+  assert.ok(Math.abs(driftCycle(1, 99) - 0.55) < 1e-9);
+});
+
+test('技巧关配置：判定分档 + 三种失败机制 + 蓄力引擎各就各位', () => {
+  const ids = (engine) => GAMES.filter((g) => g.engine === engine).map((g) => g.id);
+  assert.deepEqual(ids('timing'), [1, 6, 7, 13, 16, 17, 21, 23, 27, 33, 35]);
+  assert.deepEqual(ids('rhythm'), [8, 10, 11, 12, 19]);
+  assert.deepEqual(ids('charge'), [15, 28, 29, 31, 34]);
+  assert.deepEqual(ids('charge2'), [18, 30]);
+
+  // 连击清零型（rhythm）
+  for (const id of ids('rhythm')) {
+    assert.equal(GAME_MAP[id].cfg.failMode, 'streak', `${GAME_MAP[id].name} 应为连击清零型`);
+  }
+  // 资源配额型：飞镖 6 镖内中 2，桌球 3 杆内进 1
+  assert.equal(GAME_MAP[7].cfg.failMode, 'quota');
+  assert.equal(GAME_MAP[7].cfg.rounds, 2);
+  assert.equal(GAME_MAP[7].cfg.tries, 6);
+  assert.equal(GAME_MAP[15].cfg.failMode, 'quota');
+  assert.equal(GAME_MAP[15].cfg.tries, 3);
+  // 状态累积型：钓鱼、叠 5 层、夹骰子
+  const driftIds = GAMES.filter((g) => g.cfg && g.cfg.failMode === 'drift').map((g) => g.id);
+  assert.deepEqual(driftIds, [17, 21, 33]);
+  for (const id of driftIds) {
+    const c = GAME_MAP[id].cfg;
+    assert.ok(c.maxMiss >= 3 && c.driftShrink > 0 && c.driftShrink < 1 && c.driftSpeed > 0);
+  }
+  // 所有技巧关都显式声明了失败机制；旧的 missLimit 雏形已移除
+  for (const g of GAMES) {
+    if (['timing', 'rhythm', 'charge', 'charge2'].includes(g.engine)) {
+      assert.ok(['single', 'streak', 'quota', 'drift'].includes(g.cfg.failMode), `${g.name} 缺少 failMode`);
+      assert.equal(g.cfg.missLimit, undefined, `${g.name} 仍残留 missLimit`);
+    }
+  }
+  // 蓄力引擎参数完整
+  for (const id of ids('charge')) {
+    const c = GAME_MAP[id].cfg;
+    assert.ok((c.chargeCycle || c.chargeTime) > 0 && c.baseZone > 0 && c.zoneGain > 0);
+  }
+  for (const id of ids('charge2')) {
+    const c = GAME_MAP[id].cfg;
+    assert.ok(c.angleCycle > 0 && c.angleBaseZone > 0 && c.angleZoneGain >= 0 && (c.chargeCycle || c.chargeTime) > 0);
+    assert.ok(c.baseZone > 0 && c.zoneGain >= 0);
+  }
+  // 打水漂从节奏连击改为双参数蓄力
+  assert.equal(GAME_MAP[30].engine, 'charge2');
+  assert.equal(GAME_MAP[30].cfg.hits, undefined);
+});
+
+test('完美回补写入倒计时：不超当天 3 小时上限，结束后不再回补', () => {
+  const season = new Season({ playerTeamId: 'T1', rng: mulberry32(41) });
+  const race = season.startDay(0);
+  const p = race.player;
+  race.applyPenalty(p, 10);
+  assert.equal(p.timeLeft, DAY_LIMIT - 10);
+  assert.equal(race.refundTime(p, 4), 4);
+  assert.equal(p.timeLeft, DAY_LIMIT - 6);
+  // 超出上限只回补到 DAY_LIMIT
+  assert.equal(race.refundTime(p, 100), 6);
+  assert.equal(p.timeLeft, DAY_LIMIT);
+  assert.equal(race.refundTime(p, 0), 0);
+  assert.equal(race.refundTime(p, -3), 0);
+  // 当天结束后不再回补
+  let guard = 0;
+  while (!race.ended && guard++ < 20) race.tick(60);
+  const frozen = p.timeLeft;
+  assert.equal(race.refundTime(p, 5), 0);
+  assert.equal(p.timeLeft, frozen);
 });

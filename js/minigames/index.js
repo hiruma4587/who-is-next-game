@@ -10,8 +10,9 @@ import countdown from './countdown.js';
 import hidden from './hidden.js';
 import memory from './memory.js';
 import { tug, sudden } from './duel.js';
+import charge, { charge2 } from './charge.js';
 
-export const ENGINES = { timing, rhythm, mash, chance, quiz, wheel, countdown, hidden, memory, tug, sudden };
+export const ENGINES = { timing, rhythm, mash, chance, quiz, wheel, countdown, hidden, memory, tug, sudden, charge, charge2 };
 
 export function mountEngine(game, ctx) {
   const factory = ENGINES[game.engine];

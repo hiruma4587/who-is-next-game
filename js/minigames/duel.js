@@ -126,7 +126,7 @@ export function sudden(game, ctx) {
     buttonText: '松手！(空格)',
     onPress: press,
   });
-  track.setZone(zoneFor(0));
+  track.setZone(zoneFor(0), { perfectRatio: 0 });
   const root = h('div', { class: 'mg mg-sudden' }, pips, track.wrap, info);
   ctx.root.append(root);
 
@@ -168,7 +168,7 @@ export function sudden(game, ctx) {
         }, 400);
       } else {
         // 轮到队友：先换判定区，再重置摆动节奏，由你继续代队友出手
-        track.setZone(zoneFor(round));
+        track.setZone(zoneFor(round), { perfectRatio: 0 });
         render();
         settle = setTimeout(() => {
           if (!alive) return;

@@ -195,6 +195,14 @@ export class DayRace {
     return before - team.timeLeft;
   }
 
+  // 完美判定回补时间：返还到当天倒计时，但不超过当天 3 小时上限
+  refundTime(team, mins) {
+    if (!team || this.ended || !(mins > 0)) return 0;
+    const before = team.timeLeft;
+    team.timeLeft = Math.min(DAY_LIMIT, before + mins);
+    return Math.round((team.timeLeft - before) * 100) / 100;
+  }
+
   // ───────────── AI 模拟 ─────────────
   _aiClearTime(team, game) {
     const st = gameStat(team, game);

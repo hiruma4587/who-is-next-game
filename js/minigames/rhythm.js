@@ -1,4 +1,5 @@
-// 节奏连击类：连续命中 N 次不能断（呼啦圈、十连投、十连颠、踢毽子、扔水瓶、打水漂……）
+// 节奏连击类（失败机制：连击清零型 / streak）：连续命中 N 次不能断（呼啦圈、十连投、十连颠、踢毽子、扔水瓶……）
+// 判定分档：判定区中心为「完美区」（perfect），外圈为「普通区」（good）；完美判定在通关时可回补倒计时。
 
 import { h } from '../ui/dom.js';
 import { createTrack, bindPress } from './track.js';
@@ -14,10 +15,12 @@ export default function rhythm(game, ctx) {
   const relayNames = relay ? ctx.relay.names : null;
   const zoneFor = (idx) => zonePct(cfg.baseZone ?? 12, cfg.zoneGain ?? 15, relay ? relayBonuses[idx % 2] : ctx.bonus);
   const zone = zoneFor(0);
+  const missCost = cfg.missPenalty ?? 1;
 
   let alive = true;
   let raf = 0;
   let streak = 0;
+  let perfects = 0;
   let locked = false;
   let zoneLocked = false;
   let phase0 = ctx.rng();
@@ -45,10 +48,11 @@ export default function rhythm(game, ctx) {
       const on = streak >= Math.ceil((i + 1) * per - 0.001);
       pips.append(h('span', { class: 'pip dot' + (on ? ' on' : '') }));
     }
+    const perfectText = perfects > 0 ? ` · ✨ 完美 ${perfects}` : '';
     if (relay) {
-      info.textContent = `连击 ${streak} / ${need} · ${Math.min(streak + 1, need)} / ${need} 这一下由 ${relayNames[streak % 2]} 出手（交替接力，断了从头再来）`;
+      info.textContent = `连击 ${streak} / ${need} · ${Math.min(streak + 1, need)} / ${need} 这一下由 ${relayNames[streak % 2]} 出手${perfectText} · 断了从头再来（失手罚时 ${missCost} 分钟）`;
     } else {
-      info.textContent = `连击 ${streak} / ${need} · 断了从头再来（失手罚时 1 分钟）`;
+      info.textContent = `连击 ${streak} / ${need}${perfectText} · 断了从头再来（失手罚时 ${missCost} 分钟）`;
     }
   }
   renderInfo();
@@ -62,7 +66,7 @@ export default function rhythm(game, ctx) {
     if (!alive) return;
     if (!locked) {
       const pos = sweepPos(now, t0, curCycle(), phase0);
-      if (zoneLocked && Math.abs(pos - 50) > Number(track.zoneEl.dataset.w) / 2 + 1) zoneLocked = false;
+      if (zoneLocked && track.outOfZone(pos, 1)) zoneLocked = false;
       track.setPos(pos);
     }
     raf = requestAnimationFrame(frame);
@@ -75,14 +79,16 @@ export default function rhythm(game, ctx) {
     track.nudge();
     const pos = sweepPos(performance.now(), t0, curCycle(), phase0);
     track.setPos(pos);
-    const w = Number(track.zoneEl.dataset.w);
-    if (Math.abs(pos - 50) <= w / 2 + 0.01) {
+    const tier = track.judge(pos);
+    if (tier !== 'miss') {
       // 同一次经过判定区只算一击，防止原地连点空格刷连击
       if (zoneLocked) return;
       zoneLocked = true;
       streak++;
+      if (tier === 'perfect') perfects++;
       if (relay) track.setZone(zoneFor(streak)); // 下一下换另一名队友出手，判定区按 TA 的属性
-      track.flash('hit');
+      track.flash(tier);
+      track.pop(tier === 'perfect' ? '✨ 完美！' : '👍 命中', tier);
       ctx.sfx('hit', { streak });
       renderInfo();
       if (streak >= need) {
@@ -92,7 +98,11 @@ export default function rhythm(game, ctx) {
           if (alive) {
             ctx.finish({
               success: true,
-              detail: relay ? `${relayNames[0]} 与 ${relayNames[1]} 交替接力 ${need} 次全部成功！` : `连续 ${need} 次一气呵成！`,
+              perfects,
+              total: need,
+              detail: relay
+                ? `${relayNames[0]} 与 ${relayNames[1]} 交替接力 ${need} 次全部成功！`
+                : `连续 ${need} 次一气呵成！`,
             });
           }
         }, 300);
@@ -103,7 +113,7 @@ export default function rhythm(game, ctx) {
       ctx.sfx('miss');
       streak = 0;
       if (relay) track.setZone(zoneFor(0));
-      ctx.addPenalty(1);
+      ctx.addPenalty(missCost);
       renderInfo();
       // 失手后重新起拍
       phase0 = ctx.rng();

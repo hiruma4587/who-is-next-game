@@ -13,7 +13,7 @@ import {
   describeBonus,
 } from './core/race.js';
 import { mountEngine } from './minigames/index.js';
-import { attemptPenalty } from './minigames/util.js';
+import { attemptPenalty, perfectRefund } from './minigames/util.js';
 import { avatarHTML, teamPairHTML, randomDyeKey } from './ui/avatars.js';
 import { sfx, setMuted, isMuted } from './core/audio.js';
 import { loadRecords, saveRun, loadMuted, saveMuted } from './core/storage.js';
@@ -229,7 +229,10 @@ function openHowTo() {
         <ul>${synRows}</ul>
         <h3>操作</h3>
         <ul>
-          <li>判定条/节奏/连打类：<b>空格 / 回车</b> 或点击按钮。</li>
+          <li>判定条/节奏类：<b>空格 / 回车</b> 或点击按钮抓时机；判定区中心是金色<b>完美区</b>——完美判定越多，通关时回补的倒计时越多（每 3 次完美 +1 分钟、全程完美再 +1 分钟，封顶 3 分钟）。</li>
+          <li><b>蓄力类</b>（桌球、掷壶、停在这、高空投篮、吹杯子）：<b>按住</b>空格或按钮蓄力，<b>松开</b>定格力度；纸飞机、打水漂是双参数——先<b>按一下</b>锁定角度，再<b>按住</b>蓄力、松手掷出。命中区同样带金色完美区。</li>
+          <li>连打/拔河类：空格 / 回车或狂点按钮。</li>
+          <li>技巧关有三种失败机制：<b>连击清零型</b>（节奏连击，失手就从 0 重来）、<b>资源配额型</b>（飞镖 6 镖内中 2、桌球 3 杆，机会用完才失败）、<b>状态累积型</b>（钓鱼、叠 5 层、夹骰子：每次失手让下一次判定区更窄、偏移、更快，连续失手才失败）。</li>
           <li>答题类：直接点击选项，或按键盘 <b>1–4</b>。</li>
           <li>小失误会立刻从当天倒计时里扣时间；整次挑战失败的罚时同样直接扣倒计时，倒计时归零当天就结束。失败后可「再来一次」或「放弃本关」。</li>
           <li>小游戏进行中，弹窗顶部也有 <b>🏳️ 放弃本关</b> 按钮，不用先退出或等失败。</li>
@@ -699,15 +702,47 @@ function flashClockPenalty(mins) {
   const clock = document.getElementById('race-clock');
   const floatEl = document.getElementById('clock-float');
   if (!clock) return;
-  clock.classList.remove('hit');
+  clock.classList.remove('hit', 'bonus');
   void clock.offsetWidth;
   clock.classList.add('hit');
   if (floatEl) {
     floatEl.textContent = `-${mins}′`;
-    floatEl.classList.remove('show');
+    floatEl.classList.remove('show', 'bonus');
     void floatEl.offsetWidth;
     floatEl.classList.add('show');
   }
+}
+
+// 完美判定回补倒计时：时钟绿色闪烁 + 绿色 +N′ 浮字
+function flashClockBonus(mins) {
+  if (!(mins > 0)) return;
+  const clock = document.getElementById('race-clock');
+  const floatEl = document.getElementById('clock-float');
+  if (!clock) return;
+  clock.classList.remove('hit', 'bonus');
+  void clock.offsetWidth;
+  clock.classList.add('bonus');
+  if (floatEl) {
+    floatEl.textContent = `+${mins}′`;
+    floatEl.classList.remove('show', 'bonus');
+    void floatEl.offsetWidth;
+    floatEl.classList.add('show', 'bonus');
+  }
+}
+
+// 完美判定奖励：把引擎上报的 perfects / total 折算成倒计时回补
+function applyPerfectReward(res) {
+  const race = state.race;
+  if (!race) return null;
+  const perfects = Number(res && res.perfects) || 0;
+  const total = Number(res && res.total) || 0;
+  const mins = perfectRefund(perfects, total);
+  if (!mins) return null;
+  const applied = race.refundTime(race.player, mins);
+  if (!(applied > 0)) return null;
+  flashClockBonus(applied);
+  updateRaceHUD();
+  return { perfects, total, mins, applied };
 }
 
 // ════════════════════════ 玩家操作：开始挑战 / 结算 / 失败 / 放弃 ════════════════════════
@@ -858,11 +893,15 @@ function openGameModal(game, opts = {}) {
       ? `<span class="chip chip-duo">🤝 双人配合 · 一次通过</span>`
       : `<span class="chip chip-solo">👤 单人关</span>`;
   const bonusTitle = mateTurn ? `队友 ${actor.emoji} ${esc(actor.name)} 本关加成` : duo ? '你的本关加成' : '本关加成';
-  const bonusSub = duo
-    ? mateTurn
-      ? `按队友 ${esc(actor.name)} 自己的属性、特长与队伍羁绊计算，影响「${game.bonusLabel}」`
-      : `按你自己的属性、特长与队伍羁绊计算，影响「${game.bonusLabel}」`
-    : `影响「${game.bonusLabel}」`;
+  const bonusSub =
+    (duo
+      ? mateTurn
+        ? `按队友 ${esc(actor.name)} 自己的属性、特长与队伍羁绊计算，影响「${game.bonusLabel}」`
+        : `按你自己的属性、特长与队伍羁绊计算，影响「${game.bonusLabel}」`
+      : `影响「${game.bonusLabel}」`) +
+    (['timing', 'rhythm', 'charge', 'charge2'].includes(game.engine)
+      ? ' · 命中区中心金色为完美区，完美判定可回补倒计时'
+      : '');
 
   let duoNote = '';
   if (duo) {
@@ -999,7 +1038,9 @@ function handleDuoClearFromEngine(game, res) {
   const growthName = ATTR_MAP[out.growthAttr].name;
   const nextGame = race.playerGame;
   const how = game.duoRelay ? `你与队友 ${esc(mate.short)} 交替接力成功` : `你与队友 ${esc(mate.name)} 都通过了`;
-  const detail = `${res.detail ? esc(res.detail) + ' · ' : ''}🤝 ${how} · 成长：你与队友 ${esc(mate.short)} ${growthName} 各 +1`;
+  const reward = applyPerfectReward(res);
+  const perfectLine = reward ? `<br>✨ 完美判定 ${reward.perfects}/${reward.total} → 倒计时回补 ${reward.applied} 分钟` : '';
+  const detail = `${res.detail ? esc(res.detail) + ' · ' : ''}🤝 ${how} · 成长：你与队友 ${esc(mate.short)} ${growthName} 各 +1${perfectLine}`;
   updateRaceHUD();
   refreshPlayerPanel();
   showAttemptResult('win', {
@@ -1029,7 +1070,9 @@ function handleClearFromEngine(game, res) {
   const growthName = ATTR_MAP[out.cleared.growthAttr].name;
   const nextGame = race.playerGame;
   const isLast = p.finished || !nextGame;
-  const detail = `${res.detail ? esc(res.detail) + ' · ' : ''}成长：你 ${growthName} +1${extra ? '<br>' + extra : ''}`;
+  const reward = applyPerfectReward(res);
+  const perfectLine = reward ? `<br>✨ 完美判定 ${reward.perfects}/${reward.total} → 倒计时回补 ${reward.applied} 分钟` : '';
+  const detail = `${res.detail ? esc(res.detail) + ' · ' : ''}成长：你 ${growthName} +1${extra ? '<br>' + extra : ''}${perfectLine}`;
   updateRaceHUD();
   refreshPlayerPanel();
   showAttemptResult('win', {

@@ -153,10 +153,67 @@
   border-color: var(--green);
   box-shadow: 0 0 30px rgba(91, 224, 138, 0.8);
 }
+.tr-bar.perfect .tr-zone {
+  background: rgba(255, 236, 150, 0.55);
+  border-color: #fff3b0;
+  box-shadow: 0 0 36px rgba(255, 236, 150, 0.95), 0 0 14px rgba(255, 217, 61, 0.9);
+}
 .tr-bar.miss .tr-zone {
   border-color: #ff5d5d;
   box-shadow: 0 0 26px rgba(255, 93, 93, 0.75);
   animation: shakeX 0.3s ease;
+}
+/* 判定区中心的完美区 */
+.tr-zone .tr-perfect {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 55%;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 246, 194, 0.75), rgba(255, 217, 61, 0.45));
+  box-shadow: 0 0 12px rgba(255, 240, 170, 0.55);
+  pointer-events: none;
+  z-index: 0;
+}
+.tr-zone .tr-target {
+  position: relative;
+  z-index: 1;
+}
+/* 判定结果浮字：✨ 完美 / 👍 命中 */
+.tr-pop {
+  position: absolute;
+  left: 50%;
+  top: -14px;
+  transform: translate(-50%, 6px);
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+  color: #fff;
+  background: rgba(91, 224, 138, 0.9);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.tr-pop.show {
+  opacity: 1;
+  transform: translate(-50%, -8px);
+  animation: popRise 0.72s ease forwards;
+}
+.tr-pop.perfect {
+  color: #3a2a00;
+  background: linear-gradient(135deg, #fff6b0, #ffd93d);
+  box-shadow: 0 0 18px rgba(255, 225, 90, 0.85);
+}
+@keyframes popRise {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.9); }
+  25% { opacity: 1; transform: translate(-50%, -8px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -22px) scale(1); }
 }
 .tr-btn {
   min-width: 220px;
@@ -1012,6 +1069,181 @@
 .mg-sudden.lost .tr-bar {
   border-color: #ff5d5d;
   box-shadow: 0 0 26px rgba(255, 93, 93, 0.6);
+}
+
+/* ───────────── 蓄力释放（charge / charge2） ───────────── */
+.mg-charge .ch-gauge {
+  position: relative;
+  width: min(100%, 620px);
+  height: 56px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #2b2170, #1a1348);
+  border: 3px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 6px 14px rgba(0, 0, 0, 0.45), 0 12px 28px rgba(0, 0, 0, 0.35);
+  margin: 10px 0 4px;
+  overflow: visible;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+.mg-charge2 .ch-gauge:not(.active) {
+  opacity: 0.38;
+  filter: saturate(0.5);
+}
+.mg-charge .ch-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-radius: 14px 4px 4px 14px;
+  background: linear-gradient(90deg, rgba(91, 224, 138, 0.35), rgba(255, 217, 61, 0.5), rgba(255, 93, 162, 0.55));
+  pointer-events: none;
+}
+.mg-charge .ch-zone {
+  position: absolute;
+  top: -7px;
+  bottom: -7px;
+  width: 12%;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(91, 224, 138, 0.28), rgba(91, 224, 138, 0.12));
+  border: 2px solid var(--green);
+  box-shadow: 0 0 18px rgba(91, 224, 138, 0.4), inset 0 0 14px rgba(91, 224, 138, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease;
+  z-index: 1;
+}
+.mg-charge .ch-perfect {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 55%;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 246, 194, 0.7), rgba(255, 217, 61, 0.4));
+  box-shadow: 0 0 10px rgba(255, 240, 170, 0.5);
+  pointer-events: none;
+}
+.mg-charge .ch-target {
+  position: relative;
+  z-index: 1;
+  font-size: 22px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+  pointer-events: none;
+  user-select: none;
+}
+.mg-charge .ch-needle {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translate(-50%, -50%);
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #fff, #ffd93d 45%, #ff5da2 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  line-height: 1;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5), 0 8px 18px rgba(0, 0, 0, 0.5), 0 0 22px rgba(255, 93, 162, 0.5);
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+  transition: box-shadow 0.15s ease;
+}
+.mg-charge.charging .ch-needle {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.75), 0 8px 18px rgba(0, 0, 0, 0.5), 0 0 28px rgba(255, 217, 61, 0.9);
+}
+.mg-charge .ch-gauge.hit .ch-zone {
+  background: rgba(91, 224, 138, 0.45);
+  border-color: var(--green);
+  box-shadow: 0 0 28px rgba(91, 224, 138, 0.8);
+}
+.mg-charge .ch-gauge.perfect .ch-zone {
+  background: rgba(255, 236, 150, 0.55);
+  border-color: #fff3b0;
+  box-shadow: 0 0 34px rgba(255, 236, 150, 0.95);
+}
+.mg-charge .ch-gauge.miss .ch-zone {
+  border-color: #ff5d5d;
+  box-shadow: 0 0 24px rgba(255, 93, 93, 0.75);
+  animation: shakeX 0.3s ease;
+}
+.mg-charge .ch-pop {
+  position: absolute;
+  left: 50%;
+  top: -30px;
+  transform: translate(-50%, 6px);
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+  color: #fff;
+  background: rgba(91, 224, 138, 0.9);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.mg-charge .ch-pop.show {
+  animation: popRise 0.76s ease forwards;
+}
+.mg-charge .ch-pop.perfect {
+  color: #3a2a00;
+  background: linear-gradient(135deg, #fff6b0, #ffd93d);
+  box-shadow: 0 0 18px rgba(255, 225, 90, 0.85);
+}
+.ch-btn {
+  min-width: 260px;
+  touch-action: manipulation;
+  user-select: none;
+}
+.mg-charge.charging .ch-btn {
+  transform: scale(0.97);
+  filter: brightness(1.15);
+}
+.mg-charge .ch-stages {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.ch-stage {
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.ch-stage.cur {
+  color: #ffe98a;
+  background: rgba(255, 217, 61, 0.14);
+  border-color: rgba(255, 217, 61, 0.55);
+}
+.ch-stage.done {
+  color: #b7f5cf;
+  background: rgba(91, 224, 138, 0.16);
+  border-color: rgba(91, 224, 138, 0.5);
+}
+.mg-charge.won .ch-zone {
+  border-color: var(--gold);
+  box-shadow: 0 0 28px rgba(255, 217, 61, 0.65);
+}
+.mg-charge2 .ch-gauge {
+  height: 46px;
+}
+.mg-charge2 .ch-needle {
+  width: 36px;
+  height: 36px;
+  font-size: 18px;
+}
+.mg-charge2 .ch-target {
+  font-size: 19px;
 }
 
 /* ───────────── 响应式 ───────────── */
